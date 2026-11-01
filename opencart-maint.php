@@ -961,6 +961,47 @@ function installed_version(): string
     return '';
 }
 
+function required_column_assignments(mysqli $link, string $table, array $provided, string $added): string
+{
+    $columns = $link->query('SHOW COLUMNS FROM ' . $table);
+    if (!$columns instanceof mysqli_result) {
+        fail('Could not read modification columns: ' . $link->error);
+    }
+    $assignments = [];
+    while ($column = $columns->fetch_assoc()) {
+        $name = (string) $column['Field'];
+        if (in_array($name, $provided, true)) {
+            continue;
+        }
+        if (preg_match('/auto_increment|generated|virtual|stored/i', (string) $column['Extra'])) {
+            continue;
+        }
+        if (strtoupper((string) $column['Null']) === 'YES' || $column['Default'] !== null) {
+            continue;
+        }
+        $type = (string) $column['Type'];
+        $lower = strtolower($type);
+        if (preg_match('/^(tinyint|smallint|mediumint|bigint|int|decimal|numeric|float|double|real|bit|year|boolean|bool)\\b/', $lower)) {
+            $value = '0';
+        } elseif (preg_match('/^(datetime|timestamp)\\b/', $lower)) {
+            $value = "'" . $added . "'";
+        } elseif (preg_match('/^date\\b/', $lower)) {
+            $value = "'" . substr($added, 0, 10) . "'";
+        } elseif (preg_match('/^time\\b/', $lower)) {
+            $value = "'00:00:00'";
+        } elseif (preg_match("/^enum\\('((?:[^'\\\\]|\\\\.)*)'/", $type, $enum)) {
+            $value = "'" . $link->real_escape_string(stripslashes($enum[1])) . "'";
+        } else {
+            $value = "''";
+        }
+        $assignments[] = '`' . str_replace('`', '``', $name) . '` = ' . $value;
+    }
+    if ($assignments === []) {
+        return '';
+    }
+    return ', ' . implode(', ', $assignments);
+}
+
 function ensure_php8_repair_modification(): void
 {
     $settings = connection_settings();
@@ -1028,12 +1069,25 @@ function ensure_php8_repair_modification(): void
     }
 
     $added = gmdate('Y-m-d H:i:s');
+    $provided = [
+        'extension_install_id',
+        'name',
+        'code',
+        'author',
+        'version',
+        'link',
+        'xml',
+        'status',
+        'date_added',
+    ];
     $modified = '';
     $column = $link->query("SHOW COLUMNS FROM {$table} LIKE 'date_modified'");
     if ($column instanceof mysqli_result && $column->num_rows > 0) {
         $modified = ", `date_modified` = '{$added}'";
+        $provided[] = 'date_modified';
     }
-    $insert = "INSERT INTO {$table} SET `extension_install_id` = '0', `name` = '{$name}', `code` = '{$code}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}', `status` = '1', `date_added` = '{$added}'{$modified}";
+    $required = required_column_assignments($link, $table, $provided, $added);
+    $insert = "INSERT INTO {$table} SET `extension_install_id` = '0', `name` = '{$name}', `code` = '{$code}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}', `status` = '1', `date_added` = '{$added}'{$modified}{$required}";
     if (!$link->query($insert)) {
         fail('Could not add the PHP 8 repair modification: ' . $link->error);
     }

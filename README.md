@@ -1,13 +1,13 @@
 # OpenCart Docker Container
 
 [![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![OpenCart](https://img.shields.io/badge/OpenCart-4.1.0.4-blue?style=for-the-badge)](https://www.opencart.com/)
-[![PHP](https://img.shields.io/badge/PHP-8.4--apache-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net/)
+[![OpenCart](https://img.shields.io/badge/OpenCart-4.0.2.2-blue?style=for-the-badge)](https://www.opencart.com/)
+[![PHP](https://img.shields.io/badge/PHP-8.3--apache-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com/)
 
-A production-ready, fully automated Docker setup for the [OpenCart](https://www.opencart.com/) e-commerce platform. It installs a new OpenCart 4.1.0.4 shop on first start, and upgrades an existing OpenCart 4.x shop in place when you change the image tag. Your compose file, configuration, extensions, and uploaded files stay in place.
+A production-ready, fully automated Docker setup for the [OpenCart](https://www.opencart.com/) e-commerce platform. It installs a new OpenCart 4.0.2.2 shop on first start, and upgrades an existing OpenCart 4.x shop in place when you change the image tag. Your compose file, configuration, extensions, and uploaded files stay in place.
 
-The image is published as `ghcr.io/aam-git/docker-opencart:4.1.0.4`. This branch is pinned to `4.1.0.4`; use the `latest` branch if you want to track the newest OpenCart 4 release.
+The image is published as `ghcr.io/aam-git/docker-opencart:4.0.2.2`. This branch is pinned to `4.0.2.2`; use the `latest` branch if you want to track the newest OpenCart 4 release.
 
 ## ✨ Features
 
@@ -15,7 +15,7 @@ The image is published as `ghcr.io/aam-git/docker-opencart:4.1.0.4`. This branch
 - **🔒 Security-First Design** - Enforced password validation and secure defaults
 - **🐳 Multi-Container Architecture** - Separate database and application containers
 - **⚙️ Comprehensive Configuration** - 15+ environment variables for complete customisation
-- **🌍 Multi-Language Support** - Select the initial install language via `OPENCART_LANGUAGE` (`en-gb`, `fr-fr`)
+- **🌍 Multi-Language Support** - Add further languages from the OpenCart admin after installation
 - **🏪 Multi-Store Ready** - Configurable table prefixes for multiple stores
 - **🔄 In-Place Upgrades** - Upgrades existing OpenCart 4.x stores automatically on tag change
 - **🛡️ Production Ready** - Optimised for both development and production environments
@@ -28,8 +28,8 @@ Get your OpenCart store running in under 2 minutes:
 
 ```bash
 # Download configuration files
-curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/4.1.0.4/docker-compose.yml > docker-compose.yml
-curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/4.1.0.4/.env.example > .env
+curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/4.0.2.2/docker-compose.yml > docker-compose.yml
+curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/4.0.2.2/.env.example > .env
 
 # Configure your environment (edit passwords, email, etc.)
 nano .env
@@ -46,7 +46,7 @@ With the admin username, password, email, and the `DB_*` variables set, the cont
 
 ## Upgrade an existing shop
 
-Keep the compose file you already run. Change only the OpenCart image to `ghcr.io/aam-git/docker-opencart:4.1.0.4`.
+Keep the compose file you already run. Change only the OpenCart image to `ghcr.io/aam-git/docker-opencart:4.0.2.2`.
 
 Leave these as they are:
 
@@ -57,7 +57,7 @@ Leave these as they are:
 
 On the first start the container:
 
-1. Copies the 4.1.0.4 core files over the shop. User extensions under `extension/`, `config.php`, the admin `config.php`, and `image/` stay in place. A renamed admin directory is read from that admin `config.php` and the new admin files are copied there.
+1. Copies the 4.0.2.2 core files over the shop. User extensions under `extension/`, `config.php`, the admin `config.php`, and `image/` stay in place. A renamed admin directory is read from that admin `config.php` and the new admin files are copied there.
 2. Leaves storage uploads, downloads, sessions, marketplace files, and logs in place, while updating `vendor/`.
 3. Writes a SQL dump into the storage `backup/` directory when it can.
 4. Pauses enabled OCMod modifications (when present), runs OpenCart 4's upgrade controllers sequentially, and restores `config.php` if any step fails.
@@ -87,7 +87,7 @@ A new command-line install is refused when `DB_PASSWORD` is shorter than 8 chara
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `MYSQL_IMAGE` | Database image. `percona:8` is supported. | `mysql:8.0` |
-| `OPENCART_IMAGE` | OpenCart image | `ghcr.io/aam-git/docker-opencart:4.1.0.4` |
+| `OPENCART_IMAGE` | OpenCart image | `ghcr.io/aam-git/docker-opencart:4.0.2.2` |
 | `HTTP_PORT` | Host port published to container port 80 | `80` |
 | `MYSQL_PORT` | Host port published to MySQL on localhost | `3306` |
 
@@ -115,7 +115,6 @@ On an existing shop these values are read from `config.php`.
 | `OPENCART_LASTNAME` | Admin last name | unset, optional |
 | `OPENCART_SITE_NAME` | Store name and browser title | unset, optional |
 | `OPENCART_SITE_URL` | Store URL | `http://localhost` |
-| `OPENCART_LANGUAGE` | Initial install language (`en-gb`, `fr-fr`) | `en-gb` |
 
 #### ⚡ PHP Configuration
 
@@ -127,7 +126,7 @@ On an existing shop these values are read from `config.php`.
 | `PHP_POST_MAX_SIZE` | Maximum form post size. Keep this at least as large as the upload limit. | `64M` |
 | `TZ` | PHP timezone | `UTC` |
 
-OPcache checks file timestamps on every request. Refreshing or clearing modifications also resets OPcache.
+OPcache checks file timestamps on every request.
 
 ## 🛡️ Security Features
 
@@ -145,10 +144,10 @@ OPcache checks file timestamps on every request. Refreshing or clearing modifica
 │   OpenCart      │    │     MySQL       │
 │   Container     │◄──►│   Container     │
 │                 │    │                 │
-│ • PHP 8.4       │    │ • MySQL 8.0     │
+│ • PHP 8.3       │    │ • MySQL 8.0     │
 │ • Apache        │    │ • or Percona 8  │
 │ • OpenCart      │    │ • Persistent    │
-│   4.1.0.4       │    │   storage       │
+│   4.0.2.2       │    │   storage       │
 └─────────────────┘    └─────────────────┘
          │
          └── volume mounted at /var/www

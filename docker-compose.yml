@@ -12,7 +12,7 @@ services:
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
   opencart:
-    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:4.1.0.4}
+    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:4.0.2.3}
     restart: always
     expose:
       - "80"
@@ -39,7 +39,6 @@ services:
       OPENCART_LASTNAME: ${OPENCART_LASTNAME:-}
       OPENCART_SITE_NAME: ${OPENCART_SITE_NAME:-}
       OPENCART_SITE_URL: ${OPENCART_SITE_URL:-http://localhost}
-      OPENCART_LANGUAGE: ${OPENCART_LANGUAGE:-en-gb}
       PHP_MAX_EXECUTION_TIME: ${PHP_MAX_EXECUTION_TIME:-300}
       PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-256M}
       TZ: ${TZ:-UTC}

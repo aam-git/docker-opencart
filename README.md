@@ -47,11 +47,11 @@ Every active branch builds `ghcr.io/aam-git/docker-opencart:<tag>` for `linux/am
 | [`3.0.4.1`](https://github.com/aam-git/docker-opencart/tree/3.0.4.1) | `3.0.4.1` | `php:8.4-apache` | Modernized onto the `3.0.5.1` entrypoint & maintenance architecture |
 | [`3.0.4.0`](https://github.com/aam-git/docker-opencart/tree/3.0.4.0) | `3.0.4.0` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
 | [`3.0.3.9`](https://github.com/aam-git/docker-opencart/tree/3.0.3.9) | `3.0.3.9` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
+| [`3.0.3.8`](https://github.com/aam-git/docker-opencart/tree/3.0.3.8) | `3.0.3.8` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`AAM-php8-repair` OCMod, PHP 8.4 compatibility) |
+| [`3.0.3.6`](https://github.com/aam-git/docker-opencart/tree/3.0.3.6) | `3.0.3.6` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`AAM-php8-repair` OCMod, MySQL 8 `MYSQL40` & PHP 8.4 fixes) |
 
-### Legacy Branches (Unmaintained / Kept As-Is)
+### Legacy Branches
 
-- [`3.0.3.8`](https://github.com/aam-git/docker-opencart/tree/3.0.3.8) — Legacy `php:8.1-apache-bookworm` build
-- [`3.0.3.6`](https://github.com/aam-git/docker-opencart/tree/3.0.3.6) — Legacy `php:7.3-apache` build
 - [`testing`](https://github.com/aam-git/docker-opencart/tree/testing) — Legacy staging branch
 
 ---

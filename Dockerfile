@@ -1,5 +1,5 @@
 # =============================================================================
-# OpenCart 3.0.5.1 Docker Container
+# OpenCart 3.0.5.0 Docker Container
 # =============================================================================
 #
 # PHP 8.4 with Apache. Existing 3.0.3.x stores mounted at /var/www are
@@ -12,8 +12,8 @@
 FROM php:8.4-apache
 
 LABEL org.opencontainers.image.title="OpenCart Docker Container"
-LABEL org.opencontainers.image.description="OpenCart 3.0.5.1 on PHP 8.4, compatible with existing 3.0.3.x volumes"
-LABEL org.opencontainers.image.version="3.0.5.1"
+LABEL org.opencontainers.image.description="OpenCart 3.0.5.0 on PHP 8.4, compatible with existing 3.0.3.x volumes"
+LABEL org.opencontainers.image.version="3.0.5.0"
 LABEL org.opencontainers.image.authors="Aaron Moy <info@aamservices.uk>"
 LABEL org.opencontainers.image.url="https://github.com/aam-git/docker-opencart"
 LABEL org.opencontainers.image.source="https://github.com/aam-git/docker-opencart"
@@ -46,8 +46,8 @@ RUN set -eux; \
 
 WORKDIR /var/www/html
 
-ENV OPENCART_VER=3.0.5.1 \
-    OPENCART_MD5=d7b8c2a9c7e2e020bfac233b0fb59fb6 \
+ENV OPENCART_VER=3.0.5.0 \
+    OPENCART_MD5=39f6ffc6710c45ab60a389a0a6632a7c \
     OPENCART_FILE=opencart.zip
 
 ENV OPENCART_URL=https://github.com/opencart/opencart/releases/download/${OPENCART_VER}/opencart-${OPENCART_VER}.zip
@@ -60,7 +60,7 @@ RUN set -eux; \
     echo "${OPENCART_MD5}  /tmp/${OPENCART_FILE}" | md5sum -c; \
     mkdir -p /tmp/opencart-unpack /usr/src/opencart; \
     unzip -q "/tmp/${OPENCART_FILE}" 'upload/*' -d /tmp/opencart-unpack; \
-    mv /tmp/opencart-unpack/upload/* /usr/src/opencart/; \
+    cp -a /tmp/opencart-unpack/upload/. /usr/src/opencart/; \
     rm -rf /tmp/opencart-unpack "/tmp/${OPENCART_FILE}"; \
     # 3.0.5.0+ tables are utf8mb4, but the drivers still connect as utf8.
     # https://github.com/opencart/opencart/issues/15695

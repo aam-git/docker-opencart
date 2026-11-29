@@ -1,13 +1,13 @@
 #!/usr/bin/env php
 <?php
 /**
- * OpenCart 3.0.5.1 container maintenance.
+ * OpenCart 3.0.5.0 container maintenance.
  *
  * Reads an existing config.php without rewriting it, and upgrades the
  * database once. Credentials and DIR_STORAGE stay as the shop saved them.
  */
 
-const OPENCART_VERSION = '3.0.5.1';
+const OPENCART_VERSION = '3.0.5.0';
 const HTML_ROOT = '/var/www/html/';
 const CONFIG_FILE = HTML_ROOT . 'config.php';
 const MARKER_KEY = 'config_docker_opencart_version';
@@ -769,7 +769,7 @@ function upgrade_if_needed(): void
     } catch (Throwable $exception) {
         fail('Database connection failed: ' . $exception->getMessage());
     }
-    $lockName = 'oc3051_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = 'oc3050_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
 
     register_shutdown_function(static function () use ($link, $escapedLock): void {
@@ -840,7 +840,7 @@ function mark_installed(): void
         fail('Database connection failed: ' . $exception->getMessage());
     }
 
-    $lockName = 'oc3051_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = 'oc3050_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
     register_shutdown_function(static function () use ($link, $escapedLock): void {
         @$link->query("SELECT RELEASE_LOCK('{$escapedLock}')");

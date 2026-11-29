@@ -1095,6 +1095,107 @@ function ensure_php8_repair_modification(): void
     $link->close();
 }
 
+function rename_admin_directory(string $target): void
+{
+    $target = trim($target);
+    if ($target === '') {
+        return;
+    }
+    if (!preg_match('/^[A-Za-z0-9_-]+$/', $target)) {
+        fail('Refusing OPENCART_ADMIN_DIR with unsupported characters: ' . $target);
+    }
+    $reserved = [
+        'catalog', 'system', 'image', 'extension', 'install', 'storage',
+        'vendor', 'download', 'cache', 'logs', 'session', 'upload',
+        'backup', 'modification',
+    ];
+    if (in_array(strtolower($target), $reserved, true)) {
+        fail('Refusing reserved OPENCART_ADMIN_DIR name: ' . $target);
+    }
+
+    $current = admin_directory();
+    if ($current === $target) {
+        return;
+    }
+
+    $oldPath = HTML_ROOT . $current;
+    $newPath = HTML_ROOT . $target;
+    $oldConfig = $oldPath . '/config.php';
+    if (!is_dir($oldPath) || !is_file($oldConfig)) {
+        fail('Current admin directory or config.php was not found: ' . $oldPath);
+    }
+    if (file_exists($newPath)) {
+        fail('Target admin directory already exists: ' . $newPath);
+    }
+
+    $lines = file($oldConfig);
+    if ($lines === false) {
+        fail('Could not read ' . $oldConfig);
+    }
+
+    $quotedCurrent = preg_quote($current, '/');
+    $httpUpdated = false;
+    $dirUpdated = false;
+    $updatedLines = [];
+
+    foreach ($lines as $line) {
+        if (preg_match('/define\s*\(\s*[\'"](HTTP_SERVER|HTTPS_SERVER)[\'"]/', $line, $m)) {
+            $replaced = preg_replace(
+                '/\/' . $quotedCurrent . '\/([\'"]\s*\)\s*;)/',
+                '/' . $target . '/$1',
+                $line,
+                1,
+                $count
+            );
+            if ($count === 1 && $replaced !== null) {
+                $line = $replaced;
+                if ($m[1] === 'HTTP_SERVER') {
+                    $httpUpdated = true;
+                }
+            }
+        } elseif (preg_match('/define\s*\(\s*[\'"]DIR_APPLICATION[\'"]/', $line)) {
+            $replaced = preg_replace(
+                '/([\'"]|\/)' . $quotedCurrent . '\/([\'"]\s*\)\s*;)/',
+                '${1}' . $target . '/${2}',
+                $line,
+                1,
+                $count
+            );
+            if ($count === 1 && $replaced !== null) {
+                $line = $replaced;
+                $dirUpdated = true;
+            }
+        } elseif (preg_match('/define\s*\(\s*[\'"](DIR_LANGUAGE|DIR_TEMPLATE)[\'"]/', $line)) {
+            $replaced = preg_replace(
+                '/\/' . $quotedCurrent . '\//',
+                '/' . $target . '/',
+                $line,
+                1
+            );
+            if ($replaced !== null) {
+                $line = $replaced;
+            }
+        }
+        $updatedLines[] = $line;
+    }
+
+    if (!$httpUpdated || !$dirUpdated) {
+        fail('Could not update HTTP_SERVER and DIR_APPLICATION in ' . $oldConfig);
+    }
+
+    if (!rename($oldPath, $newPath)) {
+        fail('Could not rename ' . $oldPath . ' to ' . $newPath);
+    }
+
+    $newConfig = $newPath . '/config.php';
+    if (file_put_contents($newConfig, implode('', $updatedLines)) === false) {
+        @rename($newPath, $oldPath);
+        fail('Could not write updated ' . $newConfig);
+    }
+    chmod($newConfig, 0644);
+    fwrite(STDOUT, 'Renamed admin directory from ' . $current . ' to ' . $target . PHP_EOL);
+}
+
 $command = $argv[1] ?? '';
 
 switch ($command) {
@@ -1127,6 +1228,9 @@ switch ($command) {
         exit(0);
     case 'admin-directory':
         fwrite(STDOUT, admin_directory());
+        exit(0);
+    case 'rename-admin':
+        rename_admin_directory($argv[2] ?? '');
         exit(0);
     case 'version':
         fwrite(STDOUT, installed_version());

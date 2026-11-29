@@ -115,6 +115,7 @@ On an existing shop these values are read from `config.php`.
 | `OPENCART_LASTNAME` | Admin last name | unset, optional |
 | `OPENCART_SITE_NAME` | Store name and browser title | unset, optional |
 | `OPENCART_SITE_URL` | Store URL | `http://localhost` |
+| `OPENCART_ADMIN_DIR` | Custom admin directory name (moves `admin/` and updates admin `config.php` after install) | unset (`admin`) |
 
 #### ⚡ PHP Configuration
 

@@ -75,7 +75,7 @@ RUN set -eux; \
     # 1006 disables every modification. Leave the records as the shop set them.
     sed -i '/modification` SET status = 0/d' /usr/src/opencart/install/model/upgrade/1006.php; \
     # Deprecations must not reach the error handler. Logging each one makes admin slow.
-    php -r '$$path="/usr/src/opencart/system/startup.php"; $$source=file_get_contents($$path); $$needle="error_reporting(E_ALL);"; $$replace="error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);"; if ($$source===false || substr_count($$source, $$needle)!==1) { fwrite(STDERR, "startup.php error_reporting anchor was not found\n"); exit(1);} if (file_put_contents($$path, str_replace($$needle, $$replace, $$source))===false) { fwrite(STDERR, "startup.php could not be updated\n"); exit(1);}'; \
+    php -r '$path="/usr/src/opencart/system/startup.php"; $source=file_get_contents($path); $needle="error_reporting(E_ALL);"; $replace="error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);"; if ($source===false || substr_count($source, $needle)!==1) { fwrite(STDERR, "startup.php error_reporting anchor was not found\n"); exit(1);} if (file_put_contents($path, str_replace($needle, $replace, $source))===false) { fwrite(STDERR, "startup.php could not be updated\n"); exit(1);}'; \
     # Drop OPcache after a modification refresh or clear so the new files are used on the next request.
     php /tmp/patch-modification-opcache.php; \
     rm -f /tmp/patch-modification-opcache.php; \

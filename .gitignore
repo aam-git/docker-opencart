@@ -1,0 +1,24 @@
+# Environment files with sensitive data
+.env
+.env.local
+.env.production
+.env.staging
+*.env
+
+# Keep example files
+!.env.example
+
+# Docker volumes and data
+mysql_data/
+opencart_data/
+*.sql
+*.sql.gz
+
+# Editor and OS files
+.DS_Store
+.vscode/
+.idea/
+.history/
+*.swp
+*.swo
+*~

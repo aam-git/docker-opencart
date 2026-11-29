@@ -2,7 +2,7 @@
 <modification>
   <name>AAM PHP 8 Repair</name>
   <code>AAM-php8-repair</code>
-  <version>1.22</version>
+  <version>1.23</version>
   <author>AAM Services</author>
   <link>https://aamservices.uk</link>
 
@@ -126,10 +126,11 @@
   <file path="catalog/model/tool/image.php">
     <operation error="skip">
       <ignoreif><![CDATA[if (!isset($_SERVER['HTTP_ACCEPT']))]]></ignoreif>
-      <search><![CDATA[public function resize($filename, $width, $height) {]]></search>
-      <add position="after"><![CDATA[		if (!isset($_SERVER['HTTP_ACCEPT'])) {
+      <search><![CDATA[if (!is_file(DIR_IMAGE . $filename)]]></search>
+      <add position="before"><![CDATA[		if (!isset($_SERVER['HTTP_ACCEPT'])) {
 			$_SERVER['HTTP_ACCEPT'] = '';
-		}]]></add>
+		}
+]]></add>
     </operation>
   </file>
 

@@ -1,6 +1,6 @@
 #!/bin/bash
-# OpenCart 3.0.5.1 entrypoint.
-# Existing shops keep config.php, images, and storage. The database is upgraded once.
+# OpenCart 4.1.0.4 entrypoint.
+# Existing shops keep config.php, images, extensions, and storage. The database is upgraded once.
 
 set -eo pipefail
 
@@ -8,7 +8,7 @@ HTML=/var/www/html
 SRC=/usr/src/opencart
 MAINT=/usr/local/bin/opencart-maint.php
 SOURCE_VERSION_FILE="${HTML}/.docker-source-version"
-TARGET_VERSION=3.0.5.1
+TARGET_VERSION=4.1.0.4
 ADMIN_DIR=admin
 
 log() {
@@ -62,8 +62,12 @@ cli_env_ready() {
 
 validate_passwords() {
     local weak
-    if [ "${#DB_PASSWORD}" -lt 8 ] || [ "${#OPENCART_PASSWORD}" -lt 8 ]; then
-        log "ERROR" "DB_PASSWORD and OPENCART_PASSWORD must be at least 8 characters"
+    if [ "${#DB_PASSWORD}" -lt 8 ]; then
+        log "ERROR" "DB_PASSWORD must be at least 8 characters"
+        exit 1
+    fi
+    if [ "${#OPENCART_PASSWORD}" -lt 8 ] || [ "${#OPENCART_PASSWORD}" -gt 20 ]; then
+        log "ERROR" "OPENCART_PASSWORD must be between 8 and 20 characters for OpenCart 4"
         exit 1
     fi
     for weak in password 123456 admin root test; do
@@ -183,7 +187,7 @@ sync_vendor() {
     fi
     storage=$(php "$MAINT" storage-path)
     mkdir -p "${storage}/vendor" "${storage}/cache" "${storage}/download" \
-        "${storage}/logs" "${storage}/modification" "${storage}/session" \
+        "${storage}/logs" "${storage}/marketplace" "${storage}/session" \
         "${storage}/upload" "${storage}/backup"
     rsync -a --delete "$vendor_src" "${storage}/vendor/"
 }
@@ -193,7 +197,7 @@ fix_ownership() {
     storage=$(php "$MAINT" storage-path)
     log "INFO" "Setting ownership for the shop and storage"
     chown -R www-data:www-data "$HTML" "$storage"
-    chmod 775 "$storage" "${HTML}/image" 2>/dev/null || true
+    chmod 775 "$storage" "${HTML}/image" "${HTML}/extension" 2>/dev/null || true
 }
 
 store_configured() {
@@ -215,40 +219,74 @@ apply_store_identity() {
 }
 
 run_cli_install() {
-    local site_url
+    local site_url language install_output install_status=0
+    local -a install_args
     site_url="${OPENCART_SITE_URL:-http://localhost}"
     site_url="${site_url%/}/"
     DB_PORT="${DB_PORT:-3306}"
     DB_DRIVER="${DB_DRIVER:-mysqli}"
     DB_PREFIX="${DB_PREFIX:-oc_}"
+    language="${OPENCART_LANGUAGE:-en-gb}"
+
     # Set only when a new install supplied an optional name. A retry can finish
     # that step. Unset names keep the installer values.
     if [ -n "${OPENCART_FIRSTNAME:-}" ] || [ -n "${OPENCART_LASTNAME:-}" ] || [ -n "${OPENCART_SITE_NAME:-}" ]; then
         touch "${HTML}/.docker-pending-store-settings"
     fi
-    log "INFO" "Running OpenCart CLI installation"
-    (
-        cd "$HTML"
-        php install/cli_install.php install \
-            --username "$OPENCART_USERNAME" \
-            --email "$OPENCART_EMAIL" \
-            --password "$OPENCART_PASSWORD" \
-            --http_server "$site_url" \
-            --db_driver "$DB_DRIVER" \
-            --db_hostname "$DB_HOSTNAME" \
-            --db_username "$DB_USERNAME" \
-            --db_password "$DB_PASSWORD" \
-            --db_database "$DB_DATABASE" \
-            --db_port "$DB_PORT" \
-            --db_prefix "$DB_PREFIX"
+
+    install_args=(
+        --username "$OPENCART_USERNAME"
+        --email "$OPENCART_EMAIL"
+        --password "$OPENCART_PASSWORD"
+        --http_server "$site_url"
+        --db_driver "$DB_DRIVER"
+        --db_hostname "$DB_HOSTNAME"
+        --db_username "$DB_USERNAME"
+        --db_password "$DB_PASSWORD"
+        --db_database "$DB_DATABASE"
+        --db_port "$DB_PORT"
+        --db_prefix "$DB_PREFIX"
     )
+
+    if [ -f "${HTML}/install/opencart-en-gb.sql" ]; then
+        if [[ ! "$language" =~ ^[A-Za-z0-9_-]+$ ]] || [ ! -f "${HTML}/install/opencart-${language}.sql" ]; then
+            log "ERROR" "Install language is not available: ${language}"
+            exit 1
+        fi
+        install_args+=(--language "$language")
+        if [ -n "${DB_SSL_KEY:-}" ]; then
+            install_args+=(--db_ssl_key "$DB_SSL_KEY")
+        fi
+        if [ -n "${DB_SSL_CERT:-}" ]; then
+            install_args+=(--db_ssl_cert "$DB_SSL_CERT")
+        fi
+        if [ -n "${DB_SSL_CA:-}" ]; then
+            install_args+=(--db_ssl_ca "$DB_SSL_CA")
+        fi
+        log "INFO" "Running OpenCart CLI installation (language=${language})"
+    else
+        log "INFO" "Running OpenCart CLI installation"
+    fi
+
+    # OpenCart 4 cli_install.php prints ERROR: on failure and still exits 0.
+    install_output=$(
+        cd "$HTML"
+        php install/cli_install.php install "${install_args[@]}" 2>&1
+    ) || install_status=$?
+    printf '%s\n' "$install_output"
+
+    if [ "$install_status" -ne 0 ] \
+        || printf '%s\n' "$install_output" | grep -q '^ERROR:' \
+        || ! printf '%s\n' "$install_output" | grep -q 'SUCCESS!' \
+        || ! store_configured \
+        || ! php "$MAINT" tables; then
+        log "ERROR" "OpenCart CLI installation failed"
+        exit 1
+    fi
+
     chmod 644 "${HTML}/config.php" "${HTML}/admin/config.php"
     apply_store_identity
     php "$MAINT" mark
-    if ! php "$MAINT" ensure-php8-repair; then
-        log "ERROR" "Could not add the PHP 8 repair modification."
-        exit 1
-    fi
     rm -rf "${HTML}/install"
     rm -f "$SOURCE_VERSION_FILE"
     log "INFO" "OpenCart CLI installation completed"
@@ -270,7 +308,7 @@ finish_existing_store() {
     if [ -n "$previous" ] && [ "$previous" != "$TARGET_VERSION" ]; then
         if ! php "$MAINT" upgrade-if-needed || ! php "$MAINT" current; then
             rm -f "$env_file"
-            log "ERROR" "Upgrade failed. install/ has been left in place and config.php was not changed."
+            log "ERROR" "Upgrade failed. install/ has been left in place and config.php was restored."
             exit 1
         fi
     elif ! php "$MAINT" mark; then
@@ -283,10 +321,6 @@ finish_existing_store() {
         apply_store_identity
     fi
     php "$MAINT" resume-modifications
-    if ! php "$MAINT" ensure-php8-repair; then
-        log "ERROR" "Could not add the PHP 8 repair modification."
-        exit 1
-    fi
     rm -rf "${HTML}/install"
     rm -f "$SOURCE_VERSION_FILE"
     chmod 644 "${HTML}/config.php" "${HTML}/${ADMIN_DIR}/config.php" 2>/dev/null || true

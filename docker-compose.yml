@@ -12,7 +12,7 @@ services:
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
   opencart:
-    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:3.0.5.1}
+    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:4.1.0.4}
     restart: always
     expose:
       - "80"
@@ -33,12 +33,13 @@ services:
       DB_DRIVER: ${DB_DRIVER:-mysqli}
       DB_PREFIX: ${DB_PREFIX:-oc_}
       OPENCART_USERNAME: ${OPENCART_USERNAME:-admin}
-      OPENCART_PASSWORD: ${OPENCART_PASSWORD:-please_change_this_password}
+      OPENCART_PASSWORD: ${OPENCART_PASSWORD:-change_this_password}
       OPENCART_EMAIL: ${OPENCART_EMAIL:-admin@example.com}
       OPENCART_FIRSTNAME: ${OPENCART_FIRSTNAME:-}
       OPENCART_LASTNAME: ${OPENCART_LASTNAME:-}
       OPENCART_SITE_NAME: ${OPENCART_SITE_NAME:-}
       OPENCART_SITE_URL: ${OPENCART_SITE_URL:-http://localhost}
+      OPENCART_LANGUAGE: ${OPENCART_LANGUAGE:-en-gb}
       PHP_MAX_EXECUTION_TIME: ${PHP_MAX_EXECUTION_TIME:-300}
       PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-256M}
       TZ: ${TZ:-UTC}

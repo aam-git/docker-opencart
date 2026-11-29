@@ -1,18 +1,17 @@
 #!/usr/bin/env php
 <?php
 /**
- * OpenCart 3.0.5.1 container maintenance.
+ * OpenCart 4.1.0.4 container maintenance.
  *
- * Reads an existing config.php without rewriting it, and upgrades the
- * database once. Credentials and DIR_STORAGE stay as the shop saved them.
+ * Reads an existing config.php without rewriting it on normal starts, and
+ * upgrades the database once using OpenCart 4's upgrade controllers.
  */
 
-const OPENCART_VERSION = '3.0.5.1';
+const OPENCART_VERSION = '4.1.0.4';
+const LOCK_PREFIX = 'oc4104_';
 const HTML_ROOT = '/var/www/html/';
 const CONFIG_FILE = HTML_ROOT . 'config.php';
 const MARKER_KEY = 'config_docker_opencart_version';
-const PHP8_REPAIR_CODE = 'AAM-php8-repair';
-const PHP8_REPAIR_XML = '/usr/local/share/opencart/aam-php8-repair.ocmod.xml';
 
 function fail(string $message, int $code = 1): void
 {
@@ -35,6 +34,11 @@ function config_define_names(): array
         'DB_DATABASE',
         'DB_PORT',
         'DB_PREFIX',
+        'DB_SSL_KEY',
+        'DB_SSL_CERT',
+        'DB_SSL_CA',
+        'DIR_OPENCART',
+        'DIR_EXTENSION',
         'DIR_SYSTEM',
         'DIR_STORAGE',
         'DIR_IMAGE',
@@ -294,16 +298,19 @@ function resume_modifications(?mysqli $link = null, ?string $prefix = null): voi
         $ownLink = true;
     }
     if ($rows !== []) {
-        $ids = [];
-        foreach ($rows as $row) {
-            $ids[] = (string) $row['id'];
-        }
-        $modifications = '`' . $prefix . 'modification`';
-        if (!$link->query("UPDATE {$modifications} SET `status` = 1 WHERE `modification_id` IN (" . implode(',', $ids) . ')')) {
-            fail('Could not restore modifications: ' . $link->error);
-        }
-        foreach ($rows as $row) {
-            fwrite(STDOUT, 'Restored modification ' . $row['name'] . PHP_EOL);
+        $exists = $link->query("SHOW TABLES LIKE '" . $link->real_escape_string($prefix . 'modification') . "'");
+        if ($exists instanceof mysqli_result && $exists->num_rows > 0) {
+            $ids = [];
+            foreach ($rows as $row) {
+                $ids[] = (string) $row['id'];
+            }
+            $modifications = '`' . $prefix . 'modification`';
+            if (!$link->query("UPDATE {$modifications} SET `status` = 1 WHERE `modification_id` IN (" . implode(',', $ids) . ')')) {
+                fail('Could not restore modifications: ' . $link->error);
+            }
+            foreach ($rows as $row) {
+                fwrite(STDOUT, 'Restored modification ' . $row['name'] . PHP_EOL);
+            }
         }
     }
     unlink($file);
@@ -312,20 +319,24 @@ function resume_modifications(?mysqli $link = null, ?string $prefix = null): voi
     }
 }
 
-function clear_directory(string $directory): void
+function clear_directory(string $directory, array $keepBasenames = []): void
 {
     if (!is_dir($directory)) {
         mkdir($directory, 0775, true);
         return;
     }
 
+    $keep = array_flip($keepBasenames);
     $iterator = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::CHILD_FIRST
     );
     foreach ($iterator as $item) {
+        if (!$item->isDir() && isset($keep[$item->getBasename()]) && $item->getPath() === rtrim($directory, '/')) {
+            continue;
+        }
         if ($item->isDir()) {
-            rmdir($item->getPathname());
+            @rmdir($item->getPathname());
         } else {
             unlink($item->getPathname());
         }
@@ -373,71 +384,6 @@ function dump_database(array $settings, string $destination): bool
     }
 
     return true;
-}
-
-function define_install_paths(): void
-{
-    $storage = storage_path();
-    if (!defined('DIR_SYSTEM')) {
-        define('DIR_SYSTEM', HTML_ROOT . 'system/');
-    }
-    if (!defined('DIR_STORAGE')) {
-        define('DIR_STORAGE', $storage);
-    }
-    if (!defined('DIR_OPENCART')) {
-        define('DIR_OPENCART', HTML_ROOT);
-    }
-    if (!defined('DIR_APPLICATION')) {
-        define('DIR_APPLICATION', HTML_ROOT . 'install/');
-    }
-    if (!defined('DIR_IMAGE')) {
-        define('DIR_IMAGE', HTML_ROOT . 'image/');
-    }
-    if (!defined('DIR_LANGUAGE')) {
-        define('DIR_LANGUAGE', DIR_APPLICATION . 'language/');
-    }
-    if (!defined('DIR_TEMPLATE')) {
-        define('DIR_TEMPLATE', DIR_APPLICATION . 'view/template/');
-    }
-    if (!defined('DIR_CONFIG')) {
-        define('DIR_CONFIG', DIR_SYSTEM . 'config/');
-    }
-    if (!defined('DIR_CACHE')) {
-        define('DIR_CACHE', $storage . 'cache/');
-    }
-    if (!defined('DIR_LOGS')) {
-        define('DIR_LOGS', $storage . 'logs/');
-    }
-    // Ignore the shop's compiled modification cache. Those files were built for
-    // the old release and can refer to VERSION, which only index.php defines.
-    if (!defined('DIR_MODIFICATION')) {
-        $upgradeModification = '/tmp/opencart-upgrade-modification/';
-        if (!is_dir($upgradeModification)) {
-            mkdir($upgradeModification, 0775, true);
-        }
-        define('DIR_MODIFICATION', $upgradeModification);
-    }
-    if (!defined('DIR_DOWNLOAD')) {
-        define('DIR_DOWNLOAD', $storage . 'download/');
-    }
-    if (!defined('DIR_SESSION')) {
-        define('DIR_SESSION', $storage . 'session/');
-    }
-    if (!defined('DIR_UPLOAD')) {
-        define('DIR_UPLOAD', $storage . 'upload/');
-    }
-    if (!defined('DIR_DATABASE')) {
-        define('DIR_DATABASE', DIR_SYSTEM . 'database/');
-    }
-    if (!defined('HTTP_SERVER')) {
-        define('HTTP_SERVER', 'http://localhost/install/');
-    }
-    if (!defined('HTTP_CATALOG')) {
-        define('HTTP_CATALOG', 'http://localhost/');
-    }
-    if (!defined('HTTP_OPENCART')) {
-        define('HTTP_OPENCART', 'http://localhost/');
-    }
 }
 
 function config_define_expressions(string $file): array
@@ -538,7 +484,7 @@ function admin_directory(): string
                 continue;
             }
         }
-        if (in_array($folder, ['catalog', 'system', 'image'], true)) {
+        if (in_array($folder, ['catalog', 'system', 'image', 'extension', 'install'], true)) {
             continue;
         }
 
@@ -600,22 +546,19 @@ function restore_configs(array $copies): void
             continue;
         }
         if (!copy($copy, $path)) {
-            warn('Could not restore ' . $path . '. An upgrade model may have changed it.');
+            warn('Could not restore ' . $path . '. An upgrade step may have changed it.');
         }
         unlink($copy);
     }
 }
 
-function report_upgrade_failure(string $model, Throwable $exception): void
+function discard_config_snapshots(array $copies): void
 {
-    $lines = [
-        'Upgrade model ' . $model . ' failed.',
-        get_class($exception) . ': ' . $exception->getMessage(),
-        'File: ' . $exception->getFile() . ':' . $exception->getLine(),
-        'Stack trace:',
-        $exception->getTraceAsString(),
-    ];
-    fwrite(STDERR, implode(PHP_EOL, $lines) . PHP_EOL);
+    foreach ($copies as $copy) {
+        if (is_file($copy)) {
+            unlink($copy);
+        }
+    }
 }
 
 function config_problem(): string
@@ -637,123 +580,119 @@ function config_problem(): string
     return CONFIG_FILE . ' is missing ' . implode(' and ', $missing);
 }
 
-function retarget_upgrade_admin_paths(array $files, string $adminDir): void
+function run_upgrade_step(array $query): array
 {
-    if ($adminDir === 'admin') {
-        return;
-    }
-    if (!preg_match('/^[A-Za-z0-9._-]+$/', $adminDir)) {
-        fail('Refusing admin directory name: ' . $adminDir);
+    $runner = <<<'PHP'
+$_SERVER['HTTP_HOST'] = 'localhost';
+$_SERVER['SERVER_PORT'] = '80';
+$_SERVER['SCRIPT_NAME'] = '/install/index.php';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_GET = json_decode($argv[1], true) ?: [];
+chdir('/var/www/html/install');
+require '/var/www/html/install/index.php';
+PHP;
+
+    $command = [
+        PHP_BINARY,
+        '-d',
+        'display_errors=0',
+        '-r',
+        $runner,
+        json_encode($query),
+    ];
+
+    $pipes = [];
+    $process = proc_open($command, [
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ], $pipes);
+
+    if (!is_resource($process)) {
+        throw new RuntimeException('Could not launch PHP subprocess for upgrade step');
     }
 
-    foreach ($files as $file) {
-        $source = file_get_contents($file);
-        if ($source === false) {
-            fail('Could not read ' . $file);
-        }
-        $updated = str_replace(
-            ['admin/config.php', "'/admin/", '"/admin/'],
-            [$adminDir . '/config.php', "'/" . $adminDir . '/', '"/' . $adminDir . '/'],
-            $source
+    $stdout = (string) stream_get_contents($pipes[1]);
+    $stderr = (string) stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $status = proc_close($process);
+
+    $trimmed = trim($stdout);
+    $decoded = json_decode($trimmed, true);
+    if ($status !== 0 || !is_array($decoded)) {
+        $detail = trim($stderr !== '' ? $stderr : $trimmed);
+        throw new RuntimeException(
+            'Upgrade step ' . ($query['route'] ?? 'unknown') . ' failed (exit ' . $status . ')'
+            . ($detail !== '' ? ': ' . $detail : '')
         );
-        if ($updated === $source) {
-            continue;
-        }
-        if (file_put_contents($file, $updated) === false) {
-            fail('Could not point ' . basename($file) . ' at the admin directory');
-        }
     }
+
+    return $decoded;
 }
 
-function run_upgrade_models(array $settings): void
+function run_upgrade_controllers(): void
 {
-    define_install_paths();
-
-    if (!defined('DB_DRIVER')) {
-        define('DB_DRIVER', $settings['driver']);
+    if (!is_file(HTML_ROOT . 'install/index.php')) {
+        fail('OpenCart installer was not found at ' . HTML_ROOT . 'install/index.php');
     }
-    if (!defined('DB_HOSTNAME')) {
-        define('DB_HOSTNAME', $settings['hostname']);
-    }
-    if (!defined('DB_USERNAME')) {
-        define('DB_USERNAME', $settings['username']);
-    }
-    if (!defined('DB_PASSWORD')) {
-        define('DB_PASSWORD', $settings['password']);
-    }
-    if (!defined('DB_DATABASE')) {
-        define('DB_DATABASE', $settings['database']);
-    }
-    if (!defined('DB_PORT')) {
-        define('DB_PORT', (string) $settings['port']);
-    }
-    if (!defined('DB_PREFIX')) {
-        define('DB_PREFIX', $settings['prefix']);
-    }
-
-    $_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $_SERVER['SERVER_PORT'] = $_SERVER['SERVER_PORT'] ?? '80';
-    $_SERVER['DOCUMENT_ROOT'] = HTML_ROOT;
-
-    if (!defined('VERSION')) {
-        define('VERSION', OPENCART_VERSION);
-    }
-
-    require_once DIR_SYSTEM . 'startup.php';
-
-    $registry = new Registry();
-    $loader = new Loader($registry);
-    $registry->set('load', $loader);
-    $registry->set('db', new DB(DB_DRIVER, DB_HOSTNAME, DB_USERNAME, DB_PASSWORD, DB_DATABASE, DB_PORT));
-    // Model 1006 calls cache->delete(). The shop cache is not needed for the schema change.
-    $registry->set('cache', new class {
-        public function get($key)
-        {
-            return null;
-        }
-
-        public function set($key, $value, $expire = 0): void
-        {
-        }
-
-        public function delete($key): void
-        {
-        }
-    });
-
-    $files = glob(DIR_APPLICATION . 'model/upgrade/*.php');
-    if (!$files) {
-        fail('No OpenCart upgrade models were found');
-    }
-    sort($files, SORT_STRING);
 
     $adminDir = admin_directory();
     fwrite(STDOUT, 'Using admin directory ' . $adminDir . PHP_EOL);
     if (!is_file(HTML_ROOT . $adminDir . '/config.php')) {
         fail('Admin config was not found for directory ' . $adminDir);
     }
-    retarget_upgrade_admin_paths($files, $adminDir);
 
     $snapshots = snapshot_configs();
+    foreach (shop_config_paths() as $path) {
+        @chmod($path, 0666);
+    }
+
+    $query = [
+        'route' => 'upgrade/upgrade_1',
+        'version' => OPENCART_VERSION,
+        'admin' => $adminDir,
+    ];
+
     try {
-        foreach ($files as $file) {
-            $name = basename($file, '.php');
-            fwrite(STDOUT, 'Running upgrade ' . $name . PHP_EOL);
-            require_once $file;
-            $class = 'ModelUpgrade' . preg_replace('/[^a-zA-Z0-9]/', '', $name);
-            if (!class_exists($class)) {
-                fail('Upgrade class ' . $class . ' was not found');
+        for ($step = 1; $step <= 200; $step++) {
+            $route = (string) ($query['route'] ?? '');
+            fwrite(STDOUT, 'Running upgrade ' . $route . (isset($query['page']) ? ' (page ' . $query['page'] . ')' : '') . PHP_EOL);
+            $json = run_upgrade_step($query);
+
+            if (!empty($json['error'])) {
+                $message = is_array($json['error']) ? implode('; ', $json['error']) : (string) $json['error'];
+                throw new RuntimeException($route . ' reported error: ' . $message);
             }
-            $model = new $class($registry);
-            try {
-                $model->upgrade();
-            } catch (Throwable $exception) {
-                report_upgrade_failure($name, $exception);
-                fail('Upgrade model ' . $name . ' failed.');
+
+            if (!empty($json['success'])) {
+                fwrite(STDOUT, 'Upgrade completed: ' . (string) $json['success'] . PHP_EOL);
+                discard_config_snapshots($snapshots);
+                return;
             }
+
+            if (empty($json['next'])) {
+                throw new RuntimeException($route . ' returned neither next nor success');
+            }
+
+            $nextUrl = html_entity_decode((string) $json['next'], ENT_QUOTES, 'UTF-8');
+            $queryString = (string) parse_url($nextUrl, PHP_URL_QUERY);
+            $nextQuery = [];
+            parse_str($queryString, $nextQuery);
+            if (empty($nextQuery['route'])) {
+                throw new RuntimeException($route . ' returned invalid next URL: ' . $nextUrl);
+            }
+            if (!isset($nextQuery['version'])) {
+                $nextQuery['version'] = OPENCART_VERSION;
+            }
+            if (!isset($nextQuery['admin'])) {
+                $nextQuery['admin'] = $adminDir;
+            }
+            $query = $nextQuery;
         }
-    } finally {
+        throw new RuntimeException('Upgrade exceeded maximum step limit');
+    } catch (Throwable $exception) {
         restore_configs($snapshots);
+        throw $exception;
     }
 }
 
@@ -769,7 +708,7 @@ function upgrade_if_needed(): void
     } catch (Throwable $exception) {
         fail('Database connection failed: ' . $exception->getMessage());
     }
-    $lockName = 'oc3051_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = LOCK_PREFIX . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
 
     register_shutdown_function(static function () use ($link, $escapedLock): void {
@@ -809,14 +748,16 @@ function upgrade_if_needed(): void
     try {
         pause_enabled_modifications($link, $settings['prefix']);
         try {
-            run_upgrade_models($settings);
+            run_upgrade_controllers();
         } catch (Throwable $exception) {
             fail('Upgrade failed: ' . $exception->getMessage());
         }
 
         try {
             clear_directory(storage_path() . 'cache');
-            clear_directory(storage_path() . 'modification');
+            if (is_dir(HTML_ROOT . 'extension/ocmod')) {
+                clear_directory(HTML_ROOT . 'extension/ocmod', ['index.html']);
+            }
         } catch (Throwable $exception) {
             fail('Could not clear cache: ' . $exception->getMessage());
         }
@@ -840,7 +781,7 @@ function mark_installed(): void
         fail('Database connection failed: ' . $exception->getMessage());
     }
 
-    $lockName = 'oc3051_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = LOCK_PREFIX . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
     register_shutdown_function(static function () use ($link, $escapedLock): void {
         @$link->query("SELECT RELEASE_LOCK('{$escapedLock}')");
@@ -961,193 +902,77 @@ function installed_version(): string
     return '';
 }
 
-function required_column_assignments(mysqli $link, string $table, array $provided, string $added): string
-{
-    $columns = $link->query('SHOW COLUMNS FROM ' . $table);
-    if (!$columns instanceof mysqli_result) {
-        fail('Could not read modification columns: ' . $link->error);
-    }
-    $assignments = [];
-    while ($column = $columns->fetch_assoc()) {
-        $name = (string) $column['Field'];
-        if (in_array($name, $provided, true)) {
-            continue;
-        }
-        if (preg_match('/auto_increment|generated|virtual|stored/i', (string) $column['Extra'])) {
-            continue;
-        }
-        if (strtoupper((string) $column['Null']) === 'YES' || $column['Default'] !== null) {
-            continue;
-        }
-        $type = (string) $column['Type'];
-        $lower = strtolower($type);
-        if (preg_match('/^(tinyint|smallint|mediumint|bigint|int|decimal|numeric|float|double|real|bit|year|boolean|bool)\\b/', $lower)) {
-            $value = '0';
-        } elseif (preg_match('/^(datetime|timestamp)\\b/', $lower)) {
-            $value = "'" . $added . "'";
-        } elseif (preg_match('/^date\\b/', $lower)) {
-            $value = "'" . substr($added, 0, 10) . "'";
-        } elseif (preg_match('/^time\\b/', $lower)) {
-            $value = "'00:00:00'";
-        } elseif (preg_match("/^enum\\('((?:[^'\\\\]|\\\\.)*)'/", $type, $enum)) {
-            $value = "'" . $link->real_escape_string(stripslashes($enum[1])) . "'";
-        } else {
-            $value = "''";
-        }
-        $assignments[] = '`' . str_replace('`', '``', $name) . '` = ' . $value;
-    }
-    if ($assignments === []) {
-        return '';
-    }
-    return ', ' . implode(', ', $assignments);
-}
-
-function ensure_php8_repair_modification(): void
-{
-    $settings = connection_settings();
-    if ($settings['database'] === '') {
-        fail('Database name is missing from config.php');
-    }
-    if (!is_file(PHP8_REPAIR_XML)) {
-        fail('PHP 8 repair OCMod file is missing');
-    }
-    $xml = file_get_contents(PHP8_REPAIR_XML);
-    if ($xml === false || trim($xml) === '') {
-        fail('PHP 8 repair OCMod file is empty');
-    }
-    $document = simplexml_load_string($xml);
-    if ($document === false || (string) $document->code !== PHP8_REPAIR_CODE) {
-        fail('PHP 8 repair OCMod file is not valid');
-    }
-
-    try {
-        $link = connect($settings, true);
-    } catch (Throwable $exception) {
-        fail('Database connection failed: ' . $exception->getMessage());
-    }
-
-    $prefix = $settings['prefix'];
-    $table = '`' . $prefix . 'modification`';
-    $exists = $link->query("SHOW TABLES LIKE '" . $link->real_escape_string($prefix . 'modification') . "'");
-    if (!$exists instanceof mysqli_result || $exists->num_rows < 1) {
-        warn('Modification table is missing. The PHP 8 repair OCMod was not added.');
-        $link->close();
-        return;
-    }
-
-    $code = $link->real_escape_string(PHP8_REPAIR_CODE);
-    $name = $link->real_escape_string((string) $document->name);
-    $author = $link->real_escape_string((string) $document->author);
-    $version = $link->real_escape_string((string) $document->version);
-    $repairLink = $link->real_escape_string((string) $document->link);
-    $escapedXml = $link->real_escape_string($xml);
-    $found = $link->query("SELECT `modification_id`, `version` FROM {$table} WHERE `code` = '{$code}' LIMIT 1");
-    if (!$found instanceof mysqli_result) {
-        fail('Could not read modification records: ' . $link->error);
-    }
-    if ($found->num_rows > 0) {
-        $row = $found->fetch_assoc();
-        $installed = (string) $row['version'];
-        $imageVersion = (string) $document->version;
-        if (version_compare($imageVersion, $installed, '<=')) {
-            if ($installed === $imageVersion) {
-                fwrite(STDOUT, 'PHP 8 repair modification is already installed' . PHP_EOL);
-            } else {
-                fwrite(STDOUT, 'Keeping PHP 8 repair modification ' . $installed . '. The image copy is ' . $imageVersion . '.' . PHP_EOL);
-            }
-            $link->close();
-            return;
-        }
-        $id = (int) $row['modification_id'];
-        $update = "UPDATE {$table} SET `name` = '{$name}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}' WHERE `modification_id` = {$id}";
-        if (!$link->query($update)) {
-            fail('Could not update the PHP 8 repair modification: ' . $link->error);
-        }
-        fwrite(STDOUT, 'Updated PHP 8 repair modification to ' . $document->version . PHP_EOL);
-        $link->close();
-        return;
-    }
-
-    $added = gmdate('Y-m-d H:i:s');
-    $provided = [
-        'extension_install_id',
-        'name',
-        'code',
-        'author',
-        'version',
-        'link',
-        'xml',
-        'status',
-        'date_added',
-    ];
-    $modified = '';
-    $column = $link->query("SHOW COLUMNS FROM {$table} LIKE 'date_modified'");
-    if ($column instanceof mysqli_result && $column->num_rows > 0) {
-        $modified = ", `date_modified` = '{$added}'";
-        $provided[] = 'date_modified';
-    }
-    $required = required_column_assignments($link, $table, $provided, $added);
-    $insert = "INSERT INTO {$table} SET `extension_install_id` = '0', `name` = '{$name}', `code` = '{$code}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}', `status` = '1', `date_added` = '{$added}'{$modified}{$required}";
-    if (!$link->query($insert)) {
-        fail('Could not add the PHP 8 repair modification: ' . $link->error);
-    }
-    fwrite(STDOUT, 'Added PHP 8 repair modification' . PHP_EOL);
-    $link->close();
-}
-
 $command = $argv[1] ?? '';
 
 switch ($command) {
+    case 'ping':
+        $settings = connection_settings();
+        if ($settings['hostname'] === '' || $settings['username'] === '') {
+            exit(1);
+        }
+        try {
+            $link = connect($settings, false);
+            $link->close();
+        } catch (Throwable $exception) {
+            exit(1);
+        }
+        exit(0);
+
     case 'configured':
         exit(store_configured() ? 0 : 1);
+
     case 'config-problem':
         $problem = config_problem();
         if ($problem !== '') {
-            fwrite(STDOUT, $problem);
+            fwrite(STDOUT, $problem . PHP_EOL);
         }
-        exit($problem === '' ? 0 : 1);
+        exit(0);
+
     case 'export':
         $target = $argv[2] ?? '';
         if ($target === '') {
-            fail('export requires a destination path');
+            fail('Usage: opencart-maint.php export <path>');
         }
         export_env($target);
         exit(0);
+
     case 'tables':
         exit(tables_exist() ? 0 : 1);
-    case 'ping':
-        try {
-            connect(connection_settings(), false);
-        } catch (Throwable $exception) {
-            fail($exception->getMessage());
+
+    case 'storage-path':
+        fwrite(STDOUT, storage_path() . PHP_EOL);
+        exit(0);
+
+    case 'admin-directory':
+        fwrite(STDOUT, admin_directory() . PHP_EOL);
+        exit(0);
+
+    case 'version':
+        $version = installed_version();
+        if ($version !== '') {
+            fwrite(STDOUT, $version . PHP_EOL);
         }
         exit(0);
-    case 'storage-path':
-        fwrite(STDOUT, storage_path());
-        exit(0);
-    case 'admin-directory':
-        fwrite(STDOUT, admin_directory());
-        exit(0);
-    case 'version':
-        fwrite(STDOUT, installed_version());
-        exit(0);
+
     case 'upgrade-if-needed':
         upgrade_if_needed();
         exit(0);
+
     case 'mark':
         mark_installed();
         exit(0);
-    case 'apply-store':
-        apply_store_settings($argv[2] ?? '', $argv[3] ?? '', $argv[4] ?? '');
-        exit(0);
+
     case 'current':
         exit(marker_is_current() ? 0 : 1);
+
     case 'resume-modifications':
         resume_modifications();
         exit(0);
-    case 'ensure-php8-repair':
-        ensure_php8_repair_modification();
+
+    case 'apply-store':
+        apply_store_settings($argv[2] ?? '', $argv[3] ?? '', $argv[4] ?? '');
         exit(0);
+
     default:
-        fail('Usage: opencart-maint.php configured|config-problem|export|tables|ping|storage-path|admin-directory|version|upgrade-if-needed|mark|apply-store|current|resume-modifications|ensure-php8-repair');
+        fail('Unknown command: ' . $command);
 }

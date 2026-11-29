@@ -1,8 +1,8 @@
 # =============================================================================
-# OpenCart 3.0.5.1 Docker Container
+# OpenCart 4.1.0.4 Docker Container
 # =============================================================================
 #
-# PHP 8.4 with Apache. Existing 3.0.3.x stores mounted at /var/www are
+# PHP 8.4 with Apache. Existing 4.x stores mounted at /var/www are
 # upgraded in place. New stores can be installed from the CLI or the web installer.
 #
 # Author: Aaron M <info@aamservices.uk>
@@ -12,8 +12,8 @@
 FROM php:8.4-apache
 
 LABEL org.opencontainers.image.title="OpenCart Docker Container"
-LABEL org.opencontainers.image.description="OpenCart 3.0.5.1 on PHP 8.4, compatible with existing 3.0.3.x volumes"
-LABEL org.opencontainers.image.version="3.0.5.1"
+LABEL org.opencontainers.image.description="OpenCart 4.1.0.4 on PHP 8.4 with automated installation and in-place upgrades"
+LABEL org.opencontainers.image.version="4.1.0.4"
 LABEL org.opencontainers.image.authors="Aaron Moy <info@aamservices.uk>"
 LABEL org.opencontainers.image.url="https://github.com/aam-git/docker-opencart"
 LABEL org.opencontainers.image.source="https://github.com/aam-git/docker-opencart"
@@ -46,8 +46,8 @@ RUN set -eux; \
 
 WORKDIR /var/www/html
 
-ENV OPENCART_VER=3.0.5.1 \
-    OPENCART_MD5=d7b8c2a9c7e2e020bfac233b0fb59fb6 \
+ENV OPENCART_VER=4.1.0.4 \
+    OPENCART_MD5=fdfeeddeb24bb59e4c0973121cfeece0 \
     OPENCART_FILE=opencart.zip
 
 ENV OPENCART_URL=https://github.com/opencart/opencart/releases/download/${OPENCART_VER}/opencart-${OPENCART_VER}.zip
@@ -59,23 +59,18 @@ RUN set -eux; \
     curl -fsSL --retry 3 --retry-delay 5 -o "/tmp/${OPENCART_FILE}" "${OPENCART_URL}"; \
     echo "${OPENCART_MD5}  /tmp/${OPENCART_FILE}" | md5sum -c; \
     mkdir -p /tmp/opencart-unpack /usr/src/opencart; \
-    unzip -q "/tmp/${OPENCART_FILE}" 'upload/*' -d /tmp/opencart-unpack; \
-    mv /tmp/opencart-unpack/upload/* /usr/src/opencart/; \
+    unzip -q "/tmp/${OPENCART_FILE}" -d /tmp/opencart-unpack; \
+    if [ -d /tmp/opencart-unpack/upload ]; then \
+        cp -a /tmp/opencart-unpack/upload/. /usr/src/opencart/; \
+    elif [ -d "/tmp/opencart-unpack/opencart-${OPENCART_VER}/upload" ]; then \
+        cp -a "/tmp/opencart-unpack/opencart-${OPENCART_VER}/upload/." /usr/src/opencart/; \
+    else \
+        echo "Could not find upload/ inside OpenCart archive" >&2; \
+        exit 1; \
+    fi; \
     rm -rf /tmp/opencart-unpack "/tmp/${OPENCART_FILE}"; \
-    # 3.0.5.0+ tables are utf8mb4, but the drivers still connect as utf8.
-    # https://github.com/opencart/opencart/issues/15695
-    sed -i "s/set_charset('utf8')/set_charset('utf8mb4')/" /usr/src/opencart/system/library/db/mysqli.php; \
-    sed -i \
-        -e "s/SET NAMES 'utf8'/SET NAMES 'utf8mb4'/" \
-        -e "s/SET CHARACTER SET utf8/SET CHARACTER SET utf8mb4/" \
-        -e "s/CHARACTER_SET_CONNECTION=utf8/CHARACTER_SET_CONNECTION=utf8mb4/" \
-        /usr/src/opencart/system/library/db/pdo.php; \
-    # PHP 8 no longer passes errcontext into error handlers.
-    sed -i 's/array \$errcontext)/array \$errcontext = [])/' /usr/src/opencart/install/cli_install.php; \
-    # 1006 disables every modification. Leave the records as the shop set them.
-    sed -i '/modification` SET status = 0/d' /usr/src/opencart/install/model/upgrade/1006.php; \
     # Deprecations must not reach the error handler. Logging each one makes admin slow.
-    php -r '$$path="/usr/src/opencart/system/startup.php"; $$source=file_get_contents($$path); $$needle="error_reporting(E_ALL);"; $$replace="error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);"; if ($$source===false || substr_count($$source, $$needle)!==1) { fwrite(STDERR, "startup.php error_reporting anchor was not found\n"); exit(1);} if (file_put_contents($$path, str_replace($$needle, $$replace, $$source))===false) { fwrite(STDERR, "startup.php could not be updated\n"); exit(1);}'; \
+    php -r '$path="/usr/src/opencart/system/startup.php"; $source=file_get_contents($path); $needle="error_reporting(E_ALL);"; $replace="error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);"; if ($source===false || substr_count($source, $needle)!==1) { fwrite(STDERR, "startup.php error_reporting anchor was not found\n"); exit(1);} if (file_put_contents($path, str_replace($needle, $replace, $source))===false) { fwrite(STDERR, "startup.php could not be updated\n"); exit(1);}'; \
     # Drop OPcache after a modification refresh or clear so the new files are used on the next request.
     php /tmp/patch-modification-opcache.php; \
     rm -f /tmp/patch-modification-opcache.php; \
@@ -96,14 +91,13 @@ RUN set -eux; \
     chown -R www-data:www-data /var/www/html; \
     find /var/www/html -type d -exec chmod 755 {} +; \
     find /var/www/html -type f -exec chmod 644 {} +; \
-    chmod 775 /var/www/html/image /var/www/html/system/storage; \
+    chmod 775 /var/www/html/image /var/www/html/system/storage /var/www/html/extension; \
     chmod 666 /var/www/html/config.php /var/www/html/admin/config.php; \
     chmod -R a+rX /usr/src/opencart
 
 COPY opencart-apache.conf /etc/apache2/conf-available/opencart.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY opencart-maint.php /usr/local/bin/opencart-maint.php
-COPY aam-php8-repair.ocmod.xml /usr/local/share/opencart/aam-php8-repair.ocmod.xml
 
 RUN a2enconf opencart && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/opencart-maint.php
 

@@ -8,10 +8,10 @@ name: Docker
 on:
   workflow_dispatch:
   push:
-    branches: [ "3.0.5.1" ]
+    branches: [ "4.1.0.4" ]
     tags: [ 'v*.*.*' ]
   pull_request:
-    branches: [ "3.0.5.1" ]
+    branches: [ "4.1.0.4" ]
 
 env:
   REGISTRY: ghcr.io

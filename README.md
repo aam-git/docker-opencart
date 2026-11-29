@@ -1,13 +1,13 @@
 # OpenCart Docker Container
 
 [![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![OpenCart](https://img.shields.io/badge/OpenCart-3.0.5.1-blue?style=for-the-badge)](https://www.opencart.com/)
+[![OpenCart](https://img.shields.io/badge/OpenCart-3.0.4.0-blue?style=for-the-badge)](https://www.opencart.com/)
 [![PHP](https://img.shields.io/badge/PHP-8.4--apache-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com/)
 
-A production-ready, fully automated Docker setup for the [OpenCart](https://www.opencart.com/) e-commerce platform. It installs a new shop on first start, and it upgrades an existing 3.0.3 or 3.0.4 shop when you change the image tag. Your compose file, configuration, and uploaded files stay in place.
+A production-ready, fully automated Docker setup for the [OpenCart](https://www.opencart.com/) e-commerce platform. It installs a new shop on first start, and it upgrades an existing 3.0.3 shop when you change the image tag. Your compose file, configuration, and uploaded files stay in place.
 
-The image is published as `ghcr.io/aam-git/docker-opencart:3.0.5.1`. This branch is not tagged `latest`. A stack that tracks `latest` stays on that other image until you point it here on purpose.
+The image is published as `ghcr.io/aam-git/docker-opencart:3.0.4.0`. This branch is not tagged `latest`. A stack that tracks `latest` stays on that other image until you point it here on purpose.
 
 ## ✨ Features
 
@@ -17,7 +17,7 @@ The image is published as `ghcr.io/aam-git/docker-opencart:3.0.5.1`. This branch
 - **⚙️ Comprehensive Configuration** - 15+ environment variables for complete customisation
 - **🌍 Multi-Language Support** - Further languages are added from the OpenCart admin after installation
 - **🏪 Multi-Store Ready** - Configurable table prefixes for multiple stores
-- **🔄 Version Agnostic** - The same image installs 3.0.5.1, or upgrades a 3.0.3 or 3.0.4 shop
+- **🔄 Version Agnostic** - The same image installs 3.0.4.0, or upgrades a 3.0.3 shop
 - **🛡️ Production Ready** - Optimised for both development and production environments
 - **💾 Persistent Data** - Docker volumes ensure data persistence across container restarts
 - **🔧 Flexible Database Options** - Support for MySQL, Percona, and MariaDB with multiple drivers
@@ -28,8 +28,8 @@ Get your OpenCart store running in under 2 minutes:
 
 ```bash
 # Download configuration files
-curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/3.0.5.1/docker-compose.yml > docker-compose.yml
-curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/3.0.5.1/.env.example > .env
+curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/3.0.4.0/docker-compose.yml > docker-compose.yml
+curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/3.0.4.0/.env.example > .env
 
 # Configure your environment (edit passwords, email, etc.)
 nano .env
@@ -46,7 +46,7 @@ With the admin username, password, email, and the `DB_*` variables set, the cont
 
 ## Upgrade an existing shop
 
-Keep the compose file you already run. Change only the OpenCart image to `ghcr.io/aam-git/docker-opencart:3.0.5.1`.
+Keep the compose file you already run. Change only the OpenCart image to `ghcr.io/aam-git/docker-opencart:3.0.4.0`.
 
 Leave these as they are:
 
@@ -59,7 +59,7 @@ MySQL 8 and Percona 8 with `mysql_native_password` both work. Keep the database 
 
 On the first start the container:
 
-1. Copies the 3.0.5.1 core files over the shop. Extension files, vQmod, `config.php`, the admin `config.php`, and `image/` stay in place. A renamed admin directory, such as `shopadmin`, is read from that admin `config.php` and the new admin files are copied there.
+1. Copies the 3.0.4.0 core files over the shop. Extension files, vQmod, `config.php`, the admin `config.php`, and `image/` stay in place. A renamed admin directory, such as `shopadmin`, is read from that admin `config.php` and the new admin files are copied there.
 2. Leaves storage uploads, downloads, sessions, and logs in place.
 3. Writes a SQL dump into the storage `backup/` directory when it can.
 4. Upgrades the database schema once. Config files are restored if an upgrade model changes them.
@@ -94,7 +94,7 @@ A new command-line install is refused when either password is shorter than 8 cha
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `MYSQL_IMAGE` | Database image. `percona:8` is supported. | `mysql:8.0` |
-| `OPENCART_IMAGE` | OpenCart image | `ghcr.io/aam-git/docker-opencart:3.0.5.1` |
+| `OPENCART_IMAGE` | OpenCart image | `ghcr.io/aam-git/docker-opencart:3.0.4.0` |
 | `HTTP_PORT` | Host port published to container port 80 | `80` |
 | `MYSQL_PORT` | Host port published to MySQL on localhost | `3306` |
 
@@ -160,7 +160,7 @@ The container does this on startup:
 
 4. **⚡ Automatic setup**
    - A new command-line install creates the schema, the admin user, and the config files, then applies any store name or admin name you set
-   - An existing shop has the 3.0.5.1 core files copied over it, and the schema is upgraded once
+   - An existing shop has the 3.0.4.0 core files copied over it, and the schema is upgraded once
    - `install/` is removed after a successful install or upgrade
 
 5. **🚀 Service startup**
@@ -188,7 +188,7 @@ The command-line installer is only used for a new shop.
 │ • PHP 8.4       │    │ • MySQL 8.0     │
 │ • Apache        │    │ • or Percona 8  │
 │ • OpenCart      │    │ • Persistent    │
-│   3.0.5.1       │    │   storage       │
+│   3.0.4.0       │    │   storage       │
 └─────────────────┘    └─────────────────┘
          │
          └── volume mounted at /var/www
@@ -251,7 +251,7 @@ Two app containers can also share one MySQL server. Give each container its own 
 
 ### Languages
 
-OpenCart 3.0.5.1 installs in English. Add further languages afterwards from the admin, under System, then Localisation, then Languages.
+OpenCart 3.0.4.0 installs in English. Add further languages afterwards from the admin, under System, then Localisation, then Languages.
 
 ### Development Setup
 
@@ -294,7 +294,7 @@ MariaDB works with the `mysqli` driver when `DB_HOSTNAME` points at it. A new sa
 
 ```bash
 # Pin the image for this branch
-OPENCART_IMAGE=ghcr.io/aam-git/docker-opencart:3.0.5.1
+OPENCART_IMAGE=ghcr.io/aam-git/docker-opencart:3.0.4.0
 
 # Or use your own build
 OPENCART_IMAGE=your-registry/opencart:custom
@@ -309,15 +309,15 @@ Do not point this branch at the `latest` tag. That tag is a different OpenCart r
 - Storage uploads, downloads, sessions, and logs
 - Extra extension files and vQmod
 
-Core files that ship in OpenCart 3.0.5.1 are replaced with that release. A file that only exists because an extension added it is kept. The libraries in the storage `vendor/` directory are updated with this release. `cache/` and `modification/` are emptied after a successful upgrade.
+Core files that ship in OpenCart 3.0.4.0 are replaced with that release. A file that only exists because an extension added it is kept. The libraries in the storage `vendor/` directory are updated with this release. `cache/` and `modification/` are emptied after a successful upgrade.
 
 ## Version compatibility
 
 | Shop you have now | What this image does |
 |-------------------|----------------------|
-| New, empty volume | Installs OpenCart 3.0.5.1, from the command line or the web installer |
+| New, empty volume | Installs OpenCart 3.0.4.0, from the command line or the web installer |
 | 3.0.3.6 or 3.0.3.8 | Upgrades the files and the database when you change the image tag |
-| 3.0.4.1 | Upgrades the files and the database when you change the image tag |
+| 3.0.3.9 | Upgrades the files and the database when you change the image tag |
 
 OpenCart 4 is a different image. This branch does not install it.
 

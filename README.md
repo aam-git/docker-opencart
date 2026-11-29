@@ -34,9 +34,9 @@ Every active branch builds `ghcr.io/aam-git/docker-opencart:<tag>` for `linux/am
 | [`4.0.2.2`](https://github.com/aam-git/docker-opencart/tree/4.0.2.2) | `4.0.2.2` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
 | [`4.0.2.1`](https://github.com/aam-git/docker-opencart/tree/4.0.2.1) | `4.0.2.1` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
 | [`4.0.2.0`](https://github.com/aam-git/docker-opencart/tree/4.0.2.0) | `4.0.2.0` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
-| [`4.0.1.1`](https://github.com/aam-git/docker-opencart/tree/4.0.1.1) | `4.0.1.1` | `php:8.1-apache` | Automated CLI install (PHP 8 `$errcontext` fix) |
-| [`4.0.1.0`](https://github.com/aam-git/docker-opencart/tree/4.0.1.0) | `4.0.1.0` | `php:8.1-apache` | Automated CLI install (patched upstream CLI bootstrap & schema query) |
-| [`4.0.0.0`](https://github.com/aam-git/docker-opencart/tree/4.0.0.0) | `4.0.0.0` | `php:8.1-apache` | Automated CLI install (patched upstream CLI bootstrap & config defines) |
+| [`4.0.1.1`](https://github.com/aam-git/docker-opencart/tree/4.0.1.1) | `4.0.1.1` | `php:8.3-apache` | Automated CLI install (PHP 8.3 error handler & `$errcontext` compatibility) |
+| [`4.0.1.0`](https://github.com/aam-git/docker-opencart/tree/4.0.1.0) | `4.0.1.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap & schema query) |
+| [`4.0.0.0`](https://github.com/aam-git/docker-opencart/tree/4.0.0.0) | `4.0.0.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap & config defines) |
 
 ### OpenCart 3.0.x (PHP 8 Series)
 
@@ -46,7 +46,7 @@ Every active branch builds `ghcr.io/aam-git/docker-opencart:<tag>` for `linux/am
 | [`3.0.5.0`](https://github.com/aam-git/docker-opencart/tree/3.0.5.0) | `3.0.5.0` | `php:8.4-apache` | `utf8mb4` DB driver fix, `AAM-php8-repair` OCMod, in-place 3.x upgrades |
 | [`3.0.4.1`](https://github.com/aam-git/docker-opencart/tree/3.0.4.1) | `3.0.4.1` | `php:8.4-apache` | Modernized onto the `3.0.5.1` entrypoint & maintenance architecture |
 | [`3.0.4.0`](https://github.com/aam-git/docker-opencart/tree/3.0.4.0) | `3.0.4.0` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
-| [`3.0.3.9`](https://github.com/aam-git/docker-opencart/tree/3.0.3.9) | `3.0.3.9` | `php:8.2-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
+| [`3.0.3.9`](https://github.com/aam-git/docker-opencart/tree/3.0.3.9) | `3.0.3.9` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
 
 ### Legacy Branches (Unmaintained / Kept As-Is)
 

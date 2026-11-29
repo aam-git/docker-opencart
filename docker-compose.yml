@@ -12,7 +12,7 @@ services:
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
   opencart:
-    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:4.1.0.4}
+    image: ${OPENCART_IMAGE:-ghcr.io/aam-git/docker-opencart:4.1.0.3}
     restart: always
     expose:
       - "80"

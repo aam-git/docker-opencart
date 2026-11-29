@@ -1,26 +1,26 @@
 # =============================================================================
-# OpenCart 4.1.0.4 Docker Container
+# OpenCart 4.0.2.1 Docker Container
 # =============================================================================
 #
-# PHP 8.4 with Apache. Existing 4.x stores mounted at /var/www are
+# PHP 8.3 with Apache. Existing 4.x stores mounted at /var/www are
 # upgraded in place. New stores can be installed from the CLI or the web installer.
 #
 # Author: Aaron M <info@aamservices.uk>
 # Repository: https://github.com/aam-git/docker-opencart
 # =============================================================================
 
-FROM php:8.4-apache
+FROM php:8.3-apache
 
 LABEL org.opencontainers.image.title="OpenCart Docker Container"
-LABEL org.opencontainers.image.description="OpenCart 4.1.0.4 on PHP 8.4 with automated installation and in-place upgrades"
-LABEL org.opencontainers.image.version="4.1.0.4"
+LABEL org.opencontainers.image.description="OpenCart 4.0.2.1 on PHP 8.3 with automated installation and in-place upgrades"
+LABEL org.opencontainers.image.version="4.0.2.1"
 LABEL org.opencontainers.image.authors="Aaron Moy <info@aamservices.uk>"
 LABEL org.opencontainers.image.url="https://github.com/aam-git/docker-opencart"
 LABEL org.opencontainers.image.source="https://github.com/aam-git/docker-opencart"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL maintainer="aaron <info@aamservices.uk>"
 
-# mbstring on PHP 8.4 needs Oniguruma headers. The official image does not ship them.
+# mbstring on PHP 8.3 needs Oniguruma headers. The official image does not ship them.
 # Extensions are installed one at a time. A parallel install can delete modules/ mid-copy.
 RUN set -eux; \
     apt-get update; \
@@ -46,15 +46,14 @@ RUN set -eux; \
 
 WORKDIR /var/www/html
 
-ENV OPENCART_VER=4.1.0.4 \
-    OPENCART_MD5=fdfeeddeb24bb59e4c0973121cfeece0 \
+ENV OPENCART_VER=4.0.2.1 \
+    OPENCART_MD5=8fa1829d30e8adbea2fbc3b14ba6211d \
     OPENCART_FILE=opencart.zip
 
 ENV OPENCART_URL=https://github.com/opencart/opencart/releases/download/${OPENCART_VER}/opencart-${OPENCART_VER}.zip
 
 # Keep a pristine tree outside /var/www. A volume mounted at /var/www hides
 # the files baked into the image, so upgrades are copied from /usr/src/opencart.
-COPY patch-modification-opcache.php /tmp/patch-modification-opcache.php
 RUN set -eux; \
     curl -fsSL --retry 3 --retry-delay 5 -o "/tmp/${OPENCART_FILE}" "${OPENCART_URL}"; \
     echo "${OPENCART_MD5}  /tmp/${OPENCART_FILE}" | md5sum -c; \
@@ -71,9 +70,6 @@ RUN set -eux; \
     rm -rf /tmp/opencart-unpack "/tmp/${OPENCART_FILE}"; \
     # Deprecations must not reach the error handler. Logging each one makes admin slow.
     php -r '$path="/usr/src/opencart/system/startup.php"; $source=file_get_contents($path); $needle="error_reporting(E_ALL);"; $replace="error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);"; if ($source===false || substr_count($source, $needle)!==1) { fwrite(STDERR, "startup.php error_reporting anchor was not found\n"); exit(1);} if (file_put_contents($path, str_replace($needle, $replace, $source))===false) { fwrite(STDERR, "startup.php could not be updated\n"); exit(1);}'; \
-    # Drop OPcache after a modification refresh or clear so the new files are used on the next request.
-    php /tmp/patch-modification-opcache.php; \
-    rm -f /tmp/patch-modification-opcache.php; \
     cp -a /usr/src/opencart/. /var/www/html/; \
     if [ -s /var/www/html/config-dist.php ]; then \
         cp /var/www/html/config-dist.php /var/www/html/config.php; \

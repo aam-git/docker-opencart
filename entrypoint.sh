@@ -1,5 +1,5 @@
 #!/bin/bash
-# OpenCart 4.1.0.4 entrypoint.
+# OpenCart 4.0.2.1 entrypoint.
 # Existing shops keep config.php, images, extensions, and storage. The database is upgraded once.
 
 set -eo pipefail
@@ -8,7 +8,7 @@ HTML=/var/www/html
 SRC=/usr/src/opencart
 MAINT=/usr/local/bin/opencart-maint.php
 SOURCE_VERSION_FILE="${HTML}/.docker-source-version"
-TARGET_VERSION=4.1.0.4
+TARGET_VERSION=4.0.2.1
 ADMIN_DIR=admin
 
 log() {

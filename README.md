@@ -1,24 +1,26 @@
 # OpenCart Docker Container
 
 [![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![OpenCart](https://img.shields.io/badge/OpenCart-v3%20%7C%20v4-blue?style=for-the-badge)](https://www.opencart.com/)
+[![OpenCart](https://img.shields.io/badge/OpenCart-4.1.0.4-blue?style=for-the-badge)](https://www.opencart.com/)
 [![PHP](https://img.shields.io/badge/PHP-8.4--apache-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net/)
-[![MySQL](https://img.shields.io/badge/MySQL-9.5-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com/)
+[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com/)
 
-A production-ready, fully automated Docker setup for [OpenCart](https://www.opencart.com/) e-commerce platform with zero-configuration deployment. Supports both OpenCart v3.x and v4.x with automatic version detection.
+A production-ready, fully automated Docker setup for the [OpenCart](https://www.opencart.com/) e-commerce platform. It installs a new OpenCart 4.1.0.4 shop on first start, and upgrades an existing OpenCart 4.x shop in place when you change the image tag. Your compose file, configuration, extensions, and uploaded files stay in place.
+
+The image is published as `ghcr.io/aam-git/docker-opencart:latest`. This `latest` branch tracks OpenCart `4.1.0.4` (identical to the `4.1.0.4` branch).
 
 ## ✨ Features
 
 - **🚀 Fully Automated Installation** - Zero manual configuration required
-- **🔒 Security-First Design** - Enforced password validation and secure defaults  
+- **🔒 Security-First Design** - Enforced password validation and secure defaults
 - **🐳 Multi-Container Architecture** - Separate database and application containers
-- **⚙️ Comprehensive Configuration** - 15+ environment variables for complete customization
-- **🌍 Multi-Language Support** - OpenCart v4+ language selection during installation
+- **⚙️ Comprehensive Configuration** - 15+ environment variables for complete customisation
+- **🌍 Multi-Language Support** - Select the initial install language via `OPENCART_LANGUAGE` (`en-gb`, `fr-fr`)
 - **🏪 Multi-Store Ready** - Configurable table prefixes for multiple stores
-- **🔄 Version Agnostic** - Supports both OpenCart v3.x and v4.x automatically
-- **🛡️ Production Ready** - Optimized for both development and production environments
-- **� Persistent Data** - Docker volumes ensure data persistence across container restarts
-- **🔧 Flexible Database Options** - Support for MySQL, MariaDB with multiple drivers
+- **🔄 In-Place Upgrades** - Upgrades existing OpenCart 4.x stores automatically on tag change
+- **🛡️ Production Ready** - Optimised for both development and production environments
+- **💾 Persistent Data** - Docker volumes ensure data persistence across container restarts
+- **🔧 Flexible Database Options** - Support for MySQL, Percona, and MariaDB with multiple drivers
 
 ## 🚀 Quick Start
 
@@ -33,97 +35,108 @@ curl -sSL https://raw.githubusercontent.com/aam-git/docker-opencart/latest/.env.
 nano .env
 
 # Deploy your store
-docker-compose up -d
-
-# Access your store
-open http://localhost
+docker compose up -d
 ```
+
+The store is then at [http://localhost](http://localhost). The admin is at [http://localhost/admin](http://localhost/admin).
+
+The sample compose file names the database service `mysql`, mounts the shop at `/var/www`, and uses MySQL 8.0. Set `MYSQL_IMAGE=percona:8` when you want Percona instead. MySQL is published on `127.0.0.1` only.
+
+With the admin username, password, email, and the `DB_*` variables set, the container installs the shop for you. Without those variables it leaves the web installer in place.
+
+## Upgrade an existing shop
+
+Keep the compose file you already run. Change only the OpenCart image to `ghcr.io/aam-git/docker-opencart:latest`.
+
+Leave these as they are:
+
+- The app volume, mounted at `/var/www`
+- The database service. The hostname is read from `config.php`, so `mysql` and `database` both work
+- Traefik, or whichever proxy terminates TLS and routes to port 80
+- `PHP_MEMORY_LIMIT`, including a value such as `2G`
+
+On the first start the container:
+
+1. Copies the 4.1.0.4 core files over the shop. User extensions under `extension/`, `config.php`, the admin `config.php`, and `image/` stay in place. A renamed admin directory is read from that admin `config.php` and the new admin files are copied there.
+2. Leaves storage uploads, downloads, sessions, marketplace files, and logs in place, while updating `vendor/`.
+3. Writes a SQL dump into the storage `backup/` directory when it can.
+4. Pauses enabled OCMod modifications (when present), runs OpenCart 4's upgrade controllers sequentially, and restores `config.php` if any step fails.
+5. Clears `cache/` and compiled `extension/ocmod/` files, then removes `install/` when the upgrade succeeds.
+6. Switches paused modifications back on afterwards.
+
+Take your own backup of the database before that first start. After the shop is up, open Extensions, then Modifications, and refresh if you use OCMod modifications.
 
 ## ⚙️ Configuration
 
 ### Environment Variables
 
-All configuration is managed through environment variables in your `.env` file. The system uses secure defaults but requires customization of security-sensitive values.
+All configuration is managed through environment variables in your `.env` file. An existing shop does not need these variables; its `config.php` is used as it stands.
 
-#### 🔐 Required Security Configuration
+#### 🔐 Required for a new command-line install
+
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
-| `DB_PASSWORD` | Database root password | `please_change_this_password` | ✅ |
-| `OPENCART_PASSWORD` | Admin account password | `please_change_this_password` | ✅ |
-| `OPENCART_EMAIL` | Admin email address | `admin@example.com` | ✅ |
+| `DB_PASSWORD` | Database root password | `please_change_this_password` | Yes |
+| `OPENCART_PASSWORD` | Admin account password (8–20 characters) | `change_this_password` | Yes |
+| `OPENCART_EMAIL` | Admin email address | `admin@example.com` | Yes |
+
+A new command-line install is refused when `DB_PASSWORD` is shorter than 8 characters, when `OPENCART_PASSWORD` is outside 8–20 characters (OpenCart 4's CLI limit), or when either password is `password`, `123456`, `admin`, `root`, or `test`.
 
 #### 🐳 Container Configuration
+
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `MYSQL_VERSION` | MySQL Docker image version | `9.5` |
-| `OPENCART_IMAGE` | OpenCart Docker image | `ghcr.io/aam-git/docker-opencart:latest` |
-| `HTTP_PORT` | HTTP port mapping | `80` |
-| `HTTPS_PORT` | HTTPS port mapping | `443` |
-| `MYSQL_PORT` | MySQL port mapping | `3306` |
+| `MYSQL_IMAGE` | Database image. `percona:8` is supported. | `mysql:8.0` |
+| `OPENCART_IMAGE` | OpenCart image | `ghcr.io/aam-git/docker-opencart:latest` |
+| `HTTP_PORT` | Host port published to container port 80 | `80` |
+| `MYSQL_PORT` | Host port published to MySQL on localhost | `3306` |
+
+TLS belongs on your reverse proxy. The container serves HTTP. Port 443 is exposed for that proxy and is not configured with a certificate.
 
 #### 🗄️ Database Configuration
+
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `DB_HOSTNAME` | Database hostname | `database` |
+| `DB_HOSTNAME` | Database hostname. This is the compose service name. | `mysql` |
 | `DB_PORT` | Database port | `3306` |
 | `DB_DATABASE` | Database name | `opencart` |
 | `DB_USERNAME` | Database username | `root` |
-| `DB_DRIVER` | Database driver (mysqli/pdo/pgsql) | `mysqli` |
+| `DB_DRIVER` | Database driver (`mysqli` or `pdo`) | `mysqli` |
 | `DB_PREFIX` | Database table prefix | `oc_` |
 
+On an existing shop these values are read from `config.php`.
+
 #### 🏪 Store Configuration
+
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `OPENCART_USERNAME` | Admin username | `admin` |
-| `OPENCART_FIRSTNAME` | Admin first name | `Admin` |
-| `OPENCART_LASTNAME` | Admin last name | `User` |
-| `OPENCART_SITE_NAME` | Store name | `My OpenCart Store` |
+| `OPENCART_FIRSTNAME` | Admin first name | unset, optional |
+| `OPENCART_LASTNAME` | Admin last name | unset, optional |
+| `OPENCART_SITE_NAME` | Store name and browser title | unset, optional |
 | `OPENCART_SITE_URL` | Store URL | `http://localhost` |
-| `OPENCART_LANGUAGE` | Installation language (v4+ only) | `en-gb` |
+| `OPENCART_LANGUAGE` | Initial install language (`en-gb`, `fr-fr`) | `en-gb` |
 
 #### ⚡ PHP Configuration
+
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `PHP_MAX_EXECUTION_TIME` | Script execution timeout (seconds) | `300` |
 | `PHP_MEMORY_LIMIT` | PHP memory limit | `256M` |
+| `PHP_MAX_EXECUTION_TIME` | Script execution timeout, in seconds | `300` |
+| `PHP_UPLOAD_MAX_FILESIZE` | Maximum upload size | `64M` |
+| `PHP_POST_MAX_SIZE` | Maximum form post size. Keep this at least as large as the upload limit. | `64M` |
+| `TZ` | PHP timezone | `UTC` |
 
-> **📋 Complete Reference**: See `.env.example` for detailed explanations and additional options.
-
-## 🔄 Automated Installation Process
-
-The container performs intelligent automation on startup:
-
-1. **🔍 Environment Validation**
-   - Validates all required environment variables
-   - Enforces secure password requirements (minimum 8 characters)
-   - Blocks startup with insecure default passwords
-
-2. **🗄️ Database Preparation**
-   - Waits for MySQL container to become available
-   - Establishes database connectivity
-
-3. **📦 Installation Detection**
-   - Checks for existing OpenCart installation
-   - Determines if setup is required
-
-4. **⚡ Automatic Setup** (if needed)
-   - Configures database connections
-   - Executes database schema installation
-   - Creates administrative user account
-   - Applies initial site configuration
-   - Removes installation files for security
-
-5. **🚀 Service Startup**
-   - Launches Apache web server
-   - Makes store available for use
+OPcache checks file timestamps on every request. Refreshing or clearing modifications also resets OPcache.
 
 ## 🛡️ Security Features
 
-- **Password Validation**: Container refuses to start with default or weak passwords
-- **Automatic Cleanup**: Installation directories removed post-setup
-- **Secure Defaults**: All configuration uses security-first principles
-- **Environment Isolation**: Secrets managed through environment variables
-- **Volume Persistence**: Data stored in Docker volumes, not containers
+- **Password validation**: a new command-line install refuses short or weak passwords
+- **Automatic cleanup**: `install/` is removed after a successful install or upgrade
+- **Config files stay private**: Apache denies direct requests for `config.php`, `admin/config.php`, and `system/storage`
+- **Cloudflare proxy IP support**: Apache trusts `CF-Connecting-IP` from private networks (such as Traefik)
+- **Volume persistence**: the shop and the database live in Docker volumes
+- **Database port**: the sample compose file publishes MySQL on `127.0.0.1` only
 
 ## 🏗️ Architecture
 
@@ -132,197 +145,18 @@ The container performs intelligent automation on startup:
 │   OpenCart      │    │     MySQL       │
 │   Container     │◄──►│   Container     │
 │                 │    │                 │
-│ • PHP 8.4       │    │ • MySQL 9.5     │
-│ • Apache 2      │    │ • Persistent    │
-│ • OpenCart 4.1  │    │   Storage       │
+│ • PHP 8.4       │    │ • MySQL 8.0     │
+│ • Apache        │    │ • or Percona 8  │
+│ • OpenCart      │    │ • Persistent    │
+│   4.1.0.4       │    │   storage       │
 └─────────────────┘    └─────────────────┘
+         │
+         └── volume mounted at /var/www
 ```
-
-## 📚 Advanced Usage
-
-### Production Deployment
-
-For production environments, ensure you:
-
-```bash
-# Use HTTPS and proper domain
-OPENCART_SITE_URL=https://yourdomain.com
-
-# Use strong, unique passwords
-DB_PASSWORD=$(openssl rand -base64 32)
-OPENCART_PASSWORD=$(openssl rand -base64 24)
-
-# Configure proper admin details
-OPENCART_FIRSTNAME="John"
-OPENCART_LASTNAME="Smith"
-OPENCART_EMAIL="admin@yourdomain.com"
-
-# Configure proper ports (if needed)
-HTTP_PORT=8080
-HTTPS_PORT=8443
-```
-
-### Multi-Store Setup
-
-For multiple OpenCart instances:
-
-```bash
-# Store 1 Configuration
-DB_PREFIX=store1_
-OPENCART_SITE_NAME="Main Store"
-OPENCART_SITE_URL=https://store1.yourdomain.com
-
-# Store 2 Configuration  
-DB_PREFIX=store2_
-OPENCART_SITE_NAME="Secondary Store"
-OPENCART_SITE_URL=https://store2.yourdomain.com
-```
-
-### Multi-Language Installation
-
-For non-English installations (OpenCart v4+ only):
-
-```bash
-# French installation
-OPENCART_LANGUAGE=fr-fr
-OPENCART_SITE_NAME="Ma Boutique"
-
-# German installation
-OPENCART_LANGUAGE=de-de
-OPENCART_SITE_NAME="Mein Shop"
-
-# Spanish installation
-OPENCART_LANGUAGE=es-es
-OPENCART_SITE_NAME="Mi Tienda"
-```
-
-### Development Setup
-
-For local development:
-
-```bash
-# Use local URLs
-OPENCART_SITE_URL=http://localhost:3000
-
-# Use development-friendly settings
-OPENCART_SITE_NAME=Dev Store
-OPENCART_USERNAME=dev-admin
-OPENCART_FIRSTNAME=Developer
-OPENCART_LASTNAME=Admin
-
-# Increase PHP limits for development
-PHP_MAX_EXECUTION_TIME=600
-PHP_MEMORY_LIMIT=512M
-```
-
-### Database Configuration
-
-Advanced database setups:
-
-```bash
-# Use PDO driver instead of MySQLi
-DB_DRIVER=pdo
-
-# Custom database configuration
-DB_HOSTNAME=external-db.example.com
-DB_PORT=3307
-DB_PREFIX=custom_
-
-# For high-traffic sites
-MYSQL_VERSION=8.0
-```
-
-### Custom Docker Images
-
-Override the default images:
-
-```bash
-# Use custom MySQL version
-MYSQL_VERSION=8.0
-
-# Use custom OpenCart build
-OPENCART_IMAGE=your-registry/opencart:custom
-
-# Use specific testing builds
-OPENCART_IMAGE=ghcr.io/aam-git/docker-opencart:latest
-```
-
-## � Version Compatibility
-
-This Docker container automatically detects and supports:
-
-| OpenCart Version | SQL File | Language Support | Auto-Detection |
-|------------------|----------|------------------|----------------|
-| **v4.1.0.3** | `opencart-en-gb.sql` | ✅ Multi-language | ✅ Automatic |
-| **v3.0.4.1** | `opencart.sql` | ⚠️ Post-install only | ✅ Automatic |
-
-The container automatically adapts its installation parameters based on the detected OpenCart version, ensuring seamless compatibility.
-
-## �🔧 Troubleshooting
-
-### Common Issues
-
-**Container won't start with password error**
-- Ensure `DB_PASSWORD` and `OPENCART_PASSWORD` are changed from defaults
-- Verify passwords are at least 8 characters long
-- Check that passwords don't contain reserved/weak values
-
-**Database connection failed**
-- Wait for MySQL container to fully initialize (can take 30-60 seconds)
-- Check that `DB_PASSWORD` matches between containers
-- Verify `DB_HOSTNAME` and `DB_PORT` are correct
-
-**Language not found error (v4+ only)**
-- Ensure the language SQL file exists: `install/opencart-{OPENCART_LANGUAGE}.sql`
-- Check available languages in the install directory
-- Default to `en-gb` if your preferred language is unavailable
-
-**Table prefix conflicts**
-- Use unique `DB_PREFIX` values for multiple installations
-- Ensure prefix doesn't conflict with existing tables
-- Use alphanumeric characters and underscores only
-
-**Port already in use**
-- Modify `HTTP_PORT`, `HTTPS_PORT`, and `MYSQL_PORT` in your `.env` file
-- Ensure no other services are using the configured ports
-
-**PHP execution or memory errors**
-- Increase `PHP_MAX_EXECUTION_TIME` for complex installations
-- Raise `PHP_MEMORY_LIMIT` for sites with many extensions
-- Values are applied during installation process
-
-### Logs and Debugging
-
-```bash
-# View container logs
-docker-compose logs opencart
-docker-compose logs database
-
-# View real-time logs
-docker-compose logs -f opencart
-
-# Access container shell
-docker-compose exec opencart bash
-docker-compose exec database mysql -uroot -p
-
-# Check OpenCart installation status
-docker-compose exec opencart ls -la /var/www/html/install/
-docker-compose exec opencart cat /var/www/html/config.php
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📄 License
-
-This project is open source and available under the [MIT License](LICENSE).
 
 ## 🔗 Links
 
-- [OpenCart Official Website](https://www.opencart.com/)
-- [Docker Hub Repository](https://hub.docker.com/r/aamservices/opencart)
-- [GitHub Repository](https://github.com/aam-git/docker-opencart)
-
-
-[1]: http://www.opencart.com/index.php
+- [OpenCart](https://www.opencart.com/)
+- [GitHub repository](https://github.com/aam-git/docker-opencart)
+- [Image on GitHub Container Registry](https://github.com/aam-git/docker-opencart/pkgs/container/docker-opencart)
+- [Docker Hub](https://hub.docker.com/r/aamservices/opencart)

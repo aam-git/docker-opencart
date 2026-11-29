@@ -124,6 +124,32 @@ resolve_admin_directory() {
     printf '%s' "$dir"
 }
 
+validate_admin_dir_env() {
+    local desired="${OPENCART_ADMIN_DIR:-}"
+    if [ -z "$desired" ]; then
+        return 0
+    fi
+    if [[ ! "$desired" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        log "ERROR" "OPENCART_ADMIN_DIR contains unsupported characters: ${desired}"
+        exit 1
+    fi
+    case "${desired,,}" in
+        catalog|system|image|extension|install|storage|vendor|download|cache|logs|session|upload|backup|modification)
+            log "ERROR" "OPENCART_ADMIN_DIR uses a reserved name: ${desired}"
+            exit 1
+            ;;
+    esac
+}
+
+apply_admin_directory() {
+    local desired="${OPENCART_ADMIN_DIR:-}"
+    if [ -z "$desired" ]; then
+        return 0
+    fi
+    php "$MAINT" rename-admin "$desired"
+    ADMIN_DIR=$(resolve_admin_directory)
+}
+
 sync_tree() {
     local mode="$1"
     local admin_dir="${2:-admin}"
@@ -243,6 +269,7 @@ run_cli_install() {
             --db_prefix "$DB_PREFIX"
     )
     chmod 644 "${HTML}/config.php" "${HTML}/admin/config.php"
+    apply_admin_directory
     apply_store_identity
     php "$MAINT" mark
     if ! php "$MAINT" ensure-php8-repair; then
@@ -279,6 +306,7 @@ finish_existing_store() {
         exit 1
     fi
     rm -f "$env_file"
+    apply_admin_directory
     if [ -f "${HTML}/.docker-pending-store-settings" ]; then
         apply_store_identity
     fi
@@ -295,6 +323,7 @@ finish_existing_store() {
 
 log "INFO" "Starting OpenCart ${TARGET_VERSION}"
 apply_php_ini
+validate_admin_dir_env
 remember_source_version
 
 if [ -f "$SOURCE_VERSION_FILE" ] && ! store_configured; then

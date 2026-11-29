@@ -1,14 +1,14 @@
 #!/usr/bin/env php
 <?php
 /**
- * OpenCart 4.1.0.4 container maintenance.
+ * OpenCart 4.1.0.2 container maintenance.
  *
  * Reads an existing config.php without rewriting it on normal starts, and
  * upgrades the database once using OpenCart 4's upgrade controllers.
  */
 
-const OPENCART_VERSION = '4.1.0.4';
-const LOCK_PREFIX = 'oc4104_';
+const OPENCART_VERSION = '4.1.0.2';
+const LOCK_PREFIX = 'oc4102_';
 const HTML_ROOT = '/var/www/html/';
 const CONFIG_FILE = HTML_ROOT . 'config.php';
 const MARKER_KEY = 'config_docker_opencart_version';

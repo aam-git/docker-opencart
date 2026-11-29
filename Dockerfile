@@ -1,5 +1,5 @@
 # =============================================================================
-# OpenCart 4.1.0.4 Docker Container
+# OpenCart 4.1.0.2 Docker Container
 # =============================================================================
 #
 # PHP 8.4 with Apache. Existing 4.x stores mounted at /var/www are
@@ -12,8 +12,8 @@
 FROM php:8.4-apache
 
 LABEL org.opencontainers.image.title="OpenCart Docker Container"
-LABEL org.opencontainers.image.description="OpenCart 4.1.0.4 on PHP 8.4 with automated installation and in-place upgrades"
-LABEL org.opencontainers.image.version="4.1.0.4"
+LABEL org.opencontainers.image.description="OpenCart 4.1.0.2 on PHP 8.4 with automated installation and in-place upgrades"
+LABEL org.opencontainers.image.version="4.1.0.2"
 LABEL org.opencontainers.image.authors="Aaron Moy <info@aamservices.uk>"
 LABEL org.opencontainers.image.url="https://github.com/aam-git/docker-opencart"
 LABEL org.opencontainers.image.source="https://github.com/aam-git/docker-opencart"
@@ -46,8 +46,8 @@ RUN set -eux; \
 
 WORKDIR /var/www/html
 
-ENV OPENCART_VER=4.1.0.4 \
-    OPENCART_MD5=fdfeeddeb24bb59e4c0973121cfeece0 \
+ENV OPENCART_VER=4.1.0.2 \
+    OPENCART_MD5=6c5d6a359f3887acf77c3a27029f25af \
     OPENCART_FILE=opencart.zip
 
 ENV OPENCART_URL=https://github.com/opencart/opencart/releases/download/${OPENCART_VER}/opencart-${OPENCART_VER}.zip

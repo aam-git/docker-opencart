@@ -124,6 +124,7 @@ Used for a new command-line install. The first name, last name, and store name a
 | `OPENCART_LASTNAME` | Admin last name | unset, optional |
 | `OPENCART_SITE_NAME` | Store name and browser title | unset, optional |
 | `OPENCART_SITE_URL` | Store URL | `http://localhost` |
+| `OPENCART_ADMIN_DIR` | Custom admin directory name (moves `admin/` and updates admin `config.php` after install) | unset (`admin`) |
 
 `OPENCART_SITE_URL` is written into the shop URL only during a command-line install. An existing shop keeps the addresses already stored in `config.php`.
 

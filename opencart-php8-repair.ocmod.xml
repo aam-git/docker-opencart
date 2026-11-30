@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<modification>
+  <name>OpenCart PHP 8 Repair</name>
+  <code>opencart-php8-repair</code>
+  <version>1.0</version>
+  <author>docker-opencart</author>
+  <link>https://github.com/aam-git/docker-opencart</link>
+
+  <file path="system/library/cart/cart.php">
+    <operation error="skip">
+      <ignoreif><![CDATA[private $load;]]></ignoreif>
+      <search><![CDATA[private $weight;]]></search>
+      <add position="after"><![CDATA[	private $load;
+	private $language;]]></add>
+    </operation>
+    <operation error="skip">
+      <ignoreif><![CDATA[private $load;]]></ignoreif>
+      <search><![CDATA[private $data = array();]]></search>
+      <add position="after"><![CDATA[	private $load;
+	private $language;]]></add>
+    </operation>
+  </file>
+
+  <file path="admin/{controller,model}/*/*.php|catalog/{controller,model}/*/*.php">
+    <operation error="skip">
+      <search regex="true"><![CDATA[/strtotime\(\s*(\$[A-Za-z_][A-Za-z0-9_]*(?:\[['"'][^'"]+['"]\])?)\s*\)/]]></search>
+      <add><![CDATA[strtotime((string)$1)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/(stri?pos)\(\s*((?:\$this->request->server|\$_SERVER)\[('|")HTTP_ACCEPT\3\])\s*,/]]></search>
+      <add><![CDATA[$1($2 ?? '',]]></add>
+    </operation>
+  </file>
+
+  <file path="catalog/controller/startup/seo_url.php">
+    <operation error="skip">
+      <ignoreif><![CDATA[if (!isset($this->request->get['_route_']))]]></ignoreif>
+      <search><![CDATA[public function index() {]]></search>
+      <add position="after"><![CDATA[		if (!isset($this->request->get['_route_'])) {
+			$this->request->get['_route_'] = '';
+		}
+]]></add>
+    </operation>
+    <operation error="skip">
+      <ignoreif><![CDATA[if ($this->request->get['_route_'] !== '')]]></ignoreif>
+      <search><![CDATA[if (isset($this->request->get['_route_'])) {]]></search>
+      <add position="replace"><![CDATA[if ($this->request->get['_route_'] !== '') {]]></add>
+    </operation>
+  </file>
+
+  <file path="catalog/model/tool/image.php">
+    <operation error="skip">
+      <ignoreif><![CDATA[if (!isset($_SERVER['HTTP_ACCEPT']))]]></ignoreif>
+      <search><![CDATA[if (!is_file(DIR_IMAGE . $filename)]]></search>
+      <add position="before"><![CDATA[		if (!isset($_SERVER['HTTP_ACCEPT'])) {
+			$_SERVER['HTTP_ACCEPT'] = '';
+		}
+]]></add>
+    </operation>
+  </file>
+
+  <file path="catalog/{controller,model}/extension/{shipping,payment,module,total}/*.php">
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(boolean\)/i]]></search>
+      <add><![CDATA[(bool)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(integer\)/i]]></search>
+      <add><![CDATA[(int)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(double\)/i]]></search>
+      <add><![CDATA[(float)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(real\)/i]]></search>
+      <add><![CDATA[(float)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/strtotime\(\s*(\$[A-Za-z_][A-Za-z0-9_]*(?:\[['"'][^'"]+['"]\])?)\s*\)/]]></search>
+      <add><![CDATA[strtotime((string)$1)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/(stri?pos)\(\s*((?:\$this->request->server|\$_SERVER)\[('|")HTTP_ACCEPT\3\])\s*,/]]></search>
+      <add><![CDATA[$1($2 ?? '',]]></add>
+    </operation>
+  </file>
+
+  <file path="catalog/model/extension/payment/pp_express.php">
+    <operation error="skip">
+      <ignoreif><![CDATA[$base[mt_rand(0, $max)]]]></ignoreif>
+      <search><![CDATA[$base{mt_rand(0, $max)}]]></search>
+      <add position="replace"><![CDATA[$base[mt_rand(0, $max)]]]></add>
+    </operation>
+  </file>
+
+  <file path="admin/{controller,model}/extension/{shipping,payment,module,total}/*.php">
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(boolean\)/i]]></search>
+      <add><![CDATA[(bool)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(integer\)/i]]></search>
+      <add><![CDATA[(int)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(double\)/i]]></search>
+      <add><![CDATA[(float)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/\(real\)/i]]></search>
+      <add><![CDATA[(float)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/strtotime\(\s*(\$[A-Za-z_][A-Za-z0-9_]*(?:\[['"'][^'"]+['"]\])?)\s*\)/]]></search>
+      <add><![CDATA[strtotime((string)$1)]]></add>
+    </operation>
+    <operation error="skip">
+      <search regex="true"><![CDATA[/(stri?pos)\(\s*((?:\$this->request->server|\$_SERVER)\[('|")HTTP_ACCEPT\3\])\s*,/]]></search>
+      <add><![CDATA[$1($2 ?? '',]]></add>
+    </operation>
+  </file>
+
+  <file path="system/library/cache/file.php">
+    <operation error="skip">
+      <ignoreif><![CDATA[$handle = @fopen($files[0], 'r');]]></ignoreif>
+      <search regex="true"><![CDATA[/if \(\$files\) \{\s*\$handle = fopen\(\$files\[0\], 'r'\);\s*flock\(\$handle, LOCK_SH\);\s*\$data = fread\(\$handle, filesize\(\$files\[0\]\)\);\s*flock\(\$handle, LOCK_UN\);\s*fclose\(\$handle\);\s*return json_decode\(\$data, true\);\s*\}/]]></search>
+      <add><![CDATA[if ($files && is_file($files[0])) {
+			$handle = @fopen($files[0], 'r');
+
+			if ($handle) {
+				flock($handle, LOCK_SH);
+
+				$size = @filesize($files[0]);
+
+				if ($size) {
+					$data = fread($handle, $size);
+
+					flock($handle, LOCK_UN);
+
+					fclose($handle);
+
+					return json_decode($data, true);
+				}
+
+				flock($handle, LOCK_UN);
+
+				fclose($handle);
+			}
+		}]]></add>
+    </operation>
+  </file>
+</modification>

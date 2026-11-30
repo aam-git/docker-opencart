@@ -28,20 +28,29 @@ RUN set -eux; \
         ca-certificates \
         curl \
         default-mysql-client \
+        libfreetype-dev \
+        libicu-dev \
         libjpeg-dev \
         libonig-dev \
         libpng-dev \
         libwebp-dev \
+        libxml2-dev \
         libzip-dev \
         rsync \
         unzip; \
-    docker-php-ext-configure gd --with-jpeg --with-webp; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
     docker-php-ext-install gd; \
+    docker-php-ext-install bcmath; \
+    docker-php-ext-install exif; \
+    docker-php-ext-install intl; \
     docker-php-ext-install mbstring; \
     docker-php-ext-install mysqli; \
+    docker-php-ext-install opcache; \
     docker-php-ext-install pdo_mysql; \
+    docker-php-ext-install soap; \
     docker-php-ext-install zip; \
-    a2enmod rewrite headers remoteip; \
+    cp "${PHP_INI_DIR}/php.ini-production" "${PHP_INI_DIR}/php.ini"; \
+    a2enmod rewrite headers remoteip setenvif; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html

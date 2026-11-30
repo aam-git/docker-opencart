@@ -54,7 +54,7 @@ ENV OPENCART_URL=https://github.com/opencart/opencart/releases/download/${OPENCA
 
 # Keep a pristine tree outside /var/www. A volume mounted at /var/www hides
 # the files baked into the image, so upgrades are copied from /usr/src/opencart.
-COPY patch-cli-install.php /tmp/patch-cli-install.php
+COPY patch-cli-install.php patch-smtp.php /tmp/
 RUN set -eux; \
     curl -fsSL --retry 3 --retry-delay 5 -o "/tmp/${OPENCART_FILE}" "${OPENCART_URL}"; \
     echo "${OPENCART_MD5}  /tmp/${OPENCART_FILE}" | md5sum -c; \
@@ -80,7 +80,9 @@ RUN set -eux; \
     sed -i '/->report_mode = MYSQLI_REPORT_ERROR;/d' /usr/src/opencart/system/library/db/mysqli.php; \
     # 4.0.0.0/4.0.1.0 startup.php loads framework.php without APPLICATION; bootstrap autoloader directly for CLI install.
     php /tmp/patch-cli-install.php; \
-    rm -f /tmp/patch-cli-install.php; \
+    # PHP 8.2+ str_split('') drops the RFC 5322 blank line in SMTP DATA. Backport the 4.0.2.0 fix.
+    php /tmp/patch-smtp.php; \
+    rm -f /tmp/patch-cli-install.php /tmp/patch-smtp.php; \
     cp -a /usr/src/opencart/. /var/www/html/; \
     if [ -s /var/www/html/config-dist.php ]; then \
         cp /var/www/html/config-dist.php /var/www/html/config.php; \

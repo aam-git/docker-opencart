@@ -126,6 +126,13 @@ On an existing shop these values are read from `config.php`.
 | `PHP_MAX_EXECUTION_TIME` | Script execution timeout, in seconds | `300` |
 | `PHP_UPLOAD_MAX_FILESIZE` | Maximum upload size | `64M` |
 | `PHP_POST_MAX_SIZE` | Maximum form post size. Keep this at least as large as the upload limit. | `64M` |
+| `PHP_MAX_INPUT_VARS` | Maximum input variables per request | `5000` |
+| `PHP_DISPLAY_ERRORS` | Display PHP errors in HTTP output (`Off` recommended for production) | `Off` |
+| `PHP_SESSION_GC_MAXLIFETIME` | Session garbage-collection lifetime in seconds (24 hours) | `86400` |
+| `PHP_SESSION_COOKIE_LIFETIME` | Session cookie lifetime in seconds (`0` = browser session) | `0` |
+| `PHP_SESSION_GC_PROBABILITY` | Session GC probability numerator | `1` |
+| `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
+| `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
 | `TZ` | PHP timezone | `UTC` |
 
 OPcache checks file timestamps on every request. Refreshing or clearing modifications also resets OPcache.

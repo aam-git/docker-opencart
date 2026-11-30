@@ -42,13 +42,13 @@ Every active branch builds `ghcr.io/aam-git/docker-opencart:<tag>` for `linux/am
 
 | Image Tag / Branch | OpenCart | PHP Base | Notes |
 |---|---|---|---|
-| [`3.0.5.1`](https://github.com/aam-git/docker-opencart/tree/3.0.5.1) | `3.0.5.1` | `php:8.4-apache` | Latest 3.x; `utf8mb4` DB driver fix, `AAM-php8-repair` OCMod, in-place upgrades from `3.0.3.x`/`3.0.4.x` |
-| [`3.0.5.0`](https://github.com/aam-git/docker-opencart/tree/3.0.5.0) | `3.0.5.0` | `php:8.4-apache` | `utf8mb4` DB driver fix, `AAM-php8-repair` OCMod, in-place 3.x upgrades |
-| [`3.0.4.1`](https://github.com/aam-git/docker-opencart/tree/3.0.4.1) | `3.0.4.1` | `php:8.4-apache` | Modernized onto the `3.0.5.1` entrypoint & maintenance architecture |
-| [`3.0.4.0`](https://github.com/aam-git/docker-opencart/tree/3.0.4.0) | `3.0.4.0` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
-| [`3.0.3.9`](https://github.com/aam-git/docker-opencart/tree/3.0.3.9) | `3.0.3.9` | `php:8.4-apache` | `AAM-php8-repair` OCMod, in-place 3.x upgrades |
-| [`3.0.3.8`](https://github.com/aam-git/docker-opencart/tree/3.0.3.8) | `3.0.3.8` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`AAM-php8-repair` OCMod, PHP 8.4 compatibility) |
-| [`3.0.3.6`](https://github.com/aam-git/docker-opencart/tree/3.0.3.6) | `3.0.3.6` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`AAM-php8-repair` OCMod, MySQL 8 `MYSQL40` & PHP 8.4 fixes) |
+| [`3.0.5.1`](https://github.com/aam-git/docker-opencart/tree/3.0.5.1) | `3.0.5.1` | `php:8.4-apache` | Latest 3.x; `utf8mb4` DB driver fix, generic `opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, in-place upgrades from `3.0.3.x`/`3.0.4.x` |
+| [`3.0.5.0`](https://github.com/aam-git/docker-opencart/tree/3.0.5.0) | `3.0.5.0` | `php:8.4-apache` | `utf8mb4` DB driver fix, `opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, in-place 3.x upgrades |
+| [`3.0.4.1`](https://github.com/aam-git/docker-opencart/tree/3.0.4.1) | `3.0.4.1` | `php:8.4-apache` | Modernized onto the `3.0.5.1` entrypoint & maintenance architecture (`opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods) |
+| [`3.0.4.0`](https://github.com/aam-git/docker-opencart/tree/3.0.4.0) | `3.0.4.0` | `php:8.4-apache` | `opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, in-place 3.x upgrades |
+| [`3.0.3.9`](https://github.com/aam-git/docker-opencart/tree/3.0.3.9) | `3.0.3.9` | `php:8.4-apache` | `opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, in-place 3.x upgrades |
+| [`3.0.3.8`](https://github.com/aam-git/docker-opencart/tree/3.0.3.8) | `3.0.3.8` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, PHP 8.4 compatibility) |
+| [`3.0.3.6`](https://github.com/aam-git/docker-opencart/tree/3.0.3.6) | `3.0.3.6` | `php:8.4-apache` | Modernized onto `3.0.5.1` architecture (`opencart-php8-repair` + opt-in `AAM-php8-repair` OCMods, MySQL 8 `MYSQL40` & PHP 8.4 fixes) |
 
 ### Legacy Branches
 
@@ -137,8 +137,17 @@ An existing configured shop reads its database settings directly from `/var/www/
 |---|---|---|
 | `PHP_MEMORY_LIMIT` | PHP memory limit (e.g. `256M`, `2G`) | `256M` |
 | `PHP_MAX_EXECUTION_TIME` | Max execution time in seconds | `300` |
+| `PHP_MAX_INPUT_VARS` | Max input variables per request | `5000` |
 | `PHP_UPLOAD_MAX_FILESIZE` | Max upload size | `64M` |
 | `PHP_POST_MAX_SIZE` | Max POST body size | `64M` |
+| `PHP_DISPLAY_ERRORS` | Display PHP errors in HTTP responses (`Off` recommended in production) | `Off` |
+| `PHP_SESSION_GC_MAXLIFETIME` | Session garbage-collection lifetime in seconds (24 hours) | `86400` |
+| `PHP_SESSION_COOKIE_LIFETIME` | Session cookie lifetime in seconds (`0` = browser session) | `0` |
+| `PHP_SESSION_GC_PROBABILITY` | Session GC probability numerator | `1` |
+| `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
+| `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
+| `OPENCART_PHP8_REPAIR` | **3.0.x only**: install/update generic OpenCart 3 PHP 8 repair OCMod (`1` or `0`) | `1` |
+| `OPENCART_AAM_PHP8_REPAIR` | **3.0.x only**: opt in to AAM Services extension PHP 8 repair OCMod (`1` or `0`; existing installs auto-update) | `0` |
 | `TZ` | PHP timezone | `UTC` |
 
 ---
@@ -158,7 +167,7 @@ On first boot the container automatically:
 - Syncs the new release's core files into `/var/www/html` (and your renamed admin directory, if any), preserving `config.php`, admin `config.php`, `image/`, storage data, and third-party extensions (`extension/` on 4.x, vQmod/extensions on 3.x).
 - Writes a pre-upgrade SQL dump to `<storage>/backup/`.
 - Pauses enabled OCMod modifications, runs the version's database upgrade steps once under a MySQL lock, clears compiled caches, restores modifications, and removes `install/`.
-- On `3.0.x`, installs or updates the bundled `AAM-php8-repair` OCMod modification automatically.
+- On `3.0.x`, installs or updates the generic `opencart-php8-repair` OCMod automatically (and updates `AAM-php8-repair` if opted in via `OPENCART_AAM_PHP8_REPAIR=1` or already present).
 
 If any upgrade step fails, `config.php` is restored, `install/` is kept for inspection, and the container exits with a detailed error in `docker compose logs opencart`.
 

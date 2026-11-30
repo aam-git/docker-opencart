@@ -22,12 +22,18 @@ log() {
 apply_php_ini() {
     local memory="${PHP_MEMORY_LIMIT:-256M}"
     local execution="${PHP_MAX_EXECUTION_TIME:-300}"
+    local max_input_vars="${PHP_MAX_INPUT_VARS:-5000}"
     local upload="${PHP_UPLOAD_MAX_FILESIZE:-64M}"
     local post="${PHP_POST_MAX_SIZE:-64M}"
     local timezone="${TZ:-UTC}"
+    local display_errors="${PHP_DISPLAY_ERRORS:-Off}"
+    local session_lifetime="${PHP_SESSION_GC_MAXLIFETIME:-86400}"
+    local cookie_lifetime="${PHP_SESSION_COOKIE_LIFETIME:-0}"
+    local gc_probability="${PHP_SESSION_GC_PROBABILITY:-1}"
+    local gc_divisor="${PHP_SESSION_GC_DIVISOR:-1000}"
     local value
 
-    for value in "$memory" "$execution" "$upload" "$post" "$timezone"; do
+    for value in "$memory" "$execution" "$max_input_vars" "$upload" "$post" "$timezone" "$display_errors" "$session_lifetime" "$cookie_lifetime" "$gc_probability" "$gc_divisor"; do
         if [[ ! "$value" =~ ^[A-Za-z0-9:._/+-]+$ ]]; then
             log "ERROR" "Refusing PHP setting that contains unsupported characters: ${value}"
             exit 1
@@ -37,17 +43,26 @@ apply_php_ini() {
     cat > /usr/local/etc/php/conf.d/opencart.ini <<EOF
 memory_limit = ${memory}
 max_execution_time = ${execution}
+max_input_vars = ${max_input_vars}
 upload_max_filesize = ${upload}
 post_max_size = ${post}
 date.timezone = ${timezone}
+display_errors = ${display_errors}
+expose_php = Off
 log_errors = On
 error_log = /dev/stderr
+session.gc_maxlifetime = ${session_lifetime}
+session.cookie_lifetime = ${cookie_lifetime}
+session.gc_probability = ${gc_probability}
+session.gc_divisor = ${gc_divisor}
+session.use_strict_mode = 1
+session.cookie_httponly = 1
 opcache.enable = 1
 opcache.enable_cli = 0
 opcache.validate_timestamps = 1
 opcache.revalidate_freq = 0
 EOF
-    log "INFO" "PHP memory_limit=${memory} max_execution_time=${execution}"
+    log "INFO" "PHP memory_limit=${memory} max_execution_time=${execution} session.gc_maxlifetime=${session_lifetime}"
 }
 
 cli_env_ready() {
@@ -97,10 +112,17 @@ wait_for_db() {
 remember_source_version() {
     local current=""
     if [ -f "$SOURCE_VERSION_FILE" ]; then
+        current=$(source_version || true)
+        if [ -n "$current" ]; then
+            php "$MAINT" check-version "$current"
+        fi
         return 0
     fi
     if [ -f "${HTML}/index.php" ]; then
         current=$(php "$MAINT" version || true)
+    fi
+    if [ -n "$current" ]; then
+        php "$MAINT" check-version "$current"
     fi
     if [ -n "$current" ] && [ "$current" != "$TARGET_VERSION" ]; then
         printf '%s\n' "$current" > "$SOURCE_VERSION_FILE"
@@ -211,15 +233,25 @@ sync_vendor() {
     mkdir -p "${storage}/vendor" "${storage}/cache" "${storage}/download" \
         "${storage}/logs" "${storage}/modification" "${storage}/session" \
         "${storage}/upload" "${storage}/backup"
-    rsync -a --delete "$vendor_src" "${storage}/vendor/"
+    rsync -a "$vendor_src" "${storage}/vendor/"
 }
 
 fix_ownership() {
-    local storage
+    local storage storage_trimmed
+    if [ "${OPENCART_SKIP_CHOWN:-0}" = "1" ]; then
+        log "INFO" "Skipping ownership update (OPENCART_SKIP_CHOWN=1)"
+        return 0
+    fi
     storage=$(php "$MAINT" storage-path)
-    log "INFO" "Setting ownership for the shop and storage"
-    chown -R www-data:www-data "$HTML" "$storage"
-    chmod 775 "$storage" "${HTML}/image" 2>/dev/null || true
+    storage_trimmed="${storage%/}"
+    log "INFO" "Ensuring ownership for the shop and storage"
+    find "$HTML" \( ! -user www-data -o ! -group www-data \) -exec chown -h www-data:www-data {} + 2>/dev/null \
+        || chown -R www-data:www-data "$HTML"
+    if [ -d "$storage_trimmed" ] && [ "$storage_trimmed" != "$HTML" ] && [[ "$storage_trimmed" != "${HTML}/"* ]]; then
+        find "$storage_trimmed" \( ! -user www-data -o ! -group www-data \) -exec chown -h www-data:www-data {} + 2>/dev/null \
+            || chown -R www-data:www-data "$storage_trimmed"
+    fi
+    chmod 775 "$storage_trimmed" "${HTML}/image" 2>/dev/null || true
 }
 
 store_configured() {

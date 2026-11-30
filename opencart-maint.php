@@ -8,11 +8,14 @@
  */
 
 const OPENCART_VERSION = '3.0.5.0';
+const LOCK_PREFIX = 'oc3050_';
 const HTML_ROOT = '/var/www/html/';
 const CONFIG_FILE = HTML_ROOT . 'config.php';
 const MARKER_KEY = 'config_docker_opencart_version';
-const PHP8_REPAIR_CODE = 'AAM-php8-repair';
-const PHP8_REPAIR_XML = '/usr/local/share/opencart/aam-php8-repair.ocmod.xml';
+const CORE_PHP8_REPAIR_CODE = 'opencart-php8-repair';
+const CORE_PHP8_REPAIR_XML = '/usr/local/share/opencart/opencart-php8-repair.ocmod.xml';
+const AAM_PHP8_REPAIR_CODE = 'AAM-php8-repair';
+const AAM_PHP8_REPAIR_XML = '/usr/local/share/opencart/aam-php8-repair.ocmod.xml';
 
 function fail(string $message, int $code = 1): void
 {
@@ -35,10 +38,332 @@ function config_define_names(): array
         'DB_DATABASE',
         'DB_PORT',
         'DB_PREFIX',
+        'DB_SSL_KEY',
+        'DB_SSL_CERT',
+        'DB_SSL_CA',
+        'DIR_OPENCART',
         'DIR_SYSTEM',
         'DIR_STORAGE',
         'DIR_IMAGE',
     ];
+}
+
+function decode_php_string_token(string $raw): ?string
+{
+    $len = strlen($raw);
+    if ($len < 2) {
+        return null;
+    }
+    $quote = $raw[0];
+    if (($quote !== "'" && $quote !== '"') || $raw[$len - 1] !== $quote) {
+        return null;
+    }
+    $inner = substr($raw, 1, -1);
+    if ($quote === "'") {
+        return preg_replace('/\\\\([\\\\\'])/', '$1', $inner);
+    }
+
+    return preg_replace_callback('/\\\\([nrtvfe\\\\"$])/', static function (array $match): string {
+        return match ($match[1]) {
+            'n' => "\n",
+            'r' => "\r",
+            't' => "\t",
+            'v' => "\v",
+            'f' => "\f",
+            'e' => "\e",
+            '\\' => '\\',
+            '"' => '"',
+            '$' => '$',
+            default => $match[0],
+        };
+    }, $inner);
+}
+
+function split_tokens_top_level(array $tokens, string $delimiter, ?int $tokenId = null): array
+{
+    $groups = [];
+    $current = [];
+    $depth = 0;
+
+    foreach ($tokens as $tok) {
+        if ($tok === '(' || $tok === '[') {
+            $depth++;
+            $current[] = $tok;
+            continue;
+        }
+        if ($tok === ')' || $tok === ']') {
+            $depth--;
+            $current[] = $tok;
+            continue;
+        }
+        $isMatch = false;
+        if ($depth === 0) {
+            if ($tokenId !== null) {
+                $isMatch = is_array($tok) && $tok[0] === $tokenId;
+            } else {
+                $isMatch = $tok === $delimiter;
+            }
+        }
+        if ($isMatch) {
+            $groups[] = $current;
+            $current = [];
+        } else {
+            $current[] = $tok;
+        }
+    }
+    $groups[] = $current;
+    return $groups;
+}
+
+function eval_static_tokens(array $tokens, string $file, array $constants): string|false|null
+{
+    if ($tokens === []) {
+        return null;
+    }
+
+    // Strip redundant outer parentheses: ( expr )
+    while (count($tokens) >= 2 && $tokens[0] === '(' && $tokens[count($tokens) - 1] === ')') {
+        $depth = 0;
+        $wrapsAll = true;
+        $last = count($tokens) - 1;
+        for ($i = 0; $i < $last; $i++) {
+            if ($tokens[$i] === '(') {
+                $depth++;
+            } elseif ($tokens[$i] === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    $wrapsAll = false;
+                    break;
+                }
+            }
+        }
+        if (!$wrapsAll) {
+            break;
+        }
+        $tokens = array_slice($tokens, 1, -1);
+    }
+
+    // Null coalescing: expr1 ?? expr2
+    $coalesceParts = split_tokens_top_level($tokens, '??', T_COALESCE);
+    if (count($coalesceParts) > 1) {
+        foreach ($coalesceParts as $part) {
+            $val = eval_static_tokens($part, $file, $constants);
+            if ($val !== null) {
+                return $val;
+            }
+        }
+        return null;
+    }
+
+    // Short ternary: expr1 ?: expr2
+    $depth = 0;
+    for ($i = 0, $n = count($tokens); $i < $n - 1; $i++) {
+        if ($tokens[$i] === '(' || $tokens[$i] === '[') {
+            $depth++;
+        } elseif ($tokens[$i] === ')' || $tokens[$i] === ']') {
+            $depth--;
+        } elseif ($depth === 0 && $tokens[$i] === '?' && $tokens[$i + 1] === ':') {
+            $left = eval_static_tokens(array_slice($tokens, 0, $i), $file, $constants);
+            if ($left !== null && $left !== false && $left !== '') {
+                return $left;
+            }
+            return eval_static_tokens(array_slice($tokens, $i + 2), $file, $constants);
+        }
+    }
+
+    // String concatenation: expr1 . expr2
+    $concatParts = split_tokens_top_level($tokens, '.');
+    if (count($concatParts) > 1) {
+        $result = '';
+        foreach ($concatParts as $part) {
+            $val = eval_static_tokens($part, $file, $constants);
+            if ($val === null) {
+                return null;
+            }
+            $result .= $val === false ? '' : $val;
+        }
+        return $result;
+    }
+
+    // Single token literals and constants
+    if (count($tokens) === 1) {
+        $tok = $tokens[0];
+        if (!is_array($tok)) {
+            return null;
+        }
+        return match ($tok[0]) {
+            T_CONSTANT_ENCAPSED_STRING => decode_php_string_token($tok[1]),
+            T_LNUMBER, T_DNUMBER => $tok[1],
+            T_DIR => dirname($file),
+            T_FILE => $file,
+            T_STRING => (static function (string $name) use ($constants): string|false|null {
+                $lower = strtolower($name);
+                if ($lower === 'true') {
+                    return '1';
+                }
+                if ($lower === 'false') {
+                    return false;
+                }
+                if ($lower === 'null') {
+                    return null;
+                }
+                if ($name === 'DIRECTORY_SEPARATOR') {
+                    return '/';
+                }
+                if (array_key_exists($name, $constants)) {
+                    return $constants[$name];
+                }
+                if ($name === 'DIR_OPENCART') {
+                    return HTML_ROOT;
+                }
+                return null;
+            })($tok[1]),
+            default => null,
+        };
+    }
+
+    // Superglobal array access: $_ENV['KEY'] or $_SERVER['KEY']
+    if (
+        count($tokens) === 4
+        && is_array($tokens[0]) && $tokens[0][0] === T_VARIABLE
+        && ($tokens[0][1] === '$_ENV' || $tokens[0][1] === '$_SERVER')
+        && $tokens[1] === '['
+        && $tokens[3] === ']'
+    ) {
+        $key = eval_static_tokens([$tokens[2]], $file, $constants);
+        if (!is_string($key) || $key === '') {
+            return null;
+        }
+        $val = getenv($key);
+        return $val === false ? null : $val;
+    }
+
+    // Safe static function calls: dirname(), realpath(), rtrim(), ltrim(), trim(), getenv()
+    $start = 0;
+    if (is_array($tokens[0]) && $tokens[0][0] === T_NS_SEPARATOR) {
+        $start = 1;
+    }
+    if (
+        isset($tokens[$start], $tokens[$start + 1])
+        && is_array($tokens[$start]) && $tokens[$start][0] === T_STRING
+        && $tokens[$start + 1] === '('
+        && $tokens[count($tokens) - 1] === ')'
+    ) {
+        $fn = strtolower($tokens[$start][1]);
+        $inner = array_slice($tokens, $start + 2, -1);
+        $args = split_tokens_top_level($inner, ',');
+        $evaluated = [];
+        foreach ($args as $arg) {
+            if ($arg === []) {
+                continue;
+            }
+            $val = eval_static_tokens($arg, $file, $constants);
+            if ($val === null) {
+                return null;
+            }
+            $evaluated[] = $val === false ? '' : $val;
+        }
+        if ($fn === 'dirname' && count($evaluated) >= 1) {
+            $levels = isset($evaluated[1]) ? max(1, (int) $evaluated[1]) : 1;
+            return dirname($evaluated[0], $levels);
+        }
+        if ($fn === 'realpath' && count($evaluated) === 1) {
+            $real = realpath($evaluated[0]);
+            return $real === false ? $evaluated[0] : $real;
+        }
+        if ($fn === 'rtrim' && count($evaluated) >= 1) {
+            return isset($evaluated[1]) ? rtrim($evaluated[0], $evaluated[1]) : rtrim($evaluated[0]);
+        }
+        if ($fn === 'ltrim' && count($evaluated) >= 1) {
+            return isset($evaluated[1]) ? ltrim($evaluated[0], $evaluated[1]) : ltrim($evaluated[0]);
+        }
+        if ($fn === 'trim' && count($evaluated) >= 1) {
+            return isset($evaluated[1]) ? trim($evaluated[0], $evaluated[1]) : trim($evaluated[0]);
+        }
+        if ($fn === 'getenv' && count($evaluated) === 1) {
+            $envVal = getenv($evaluated[0]);
+            return $envVal === false ? null : $envVal;
+        }
+    }
+
+    return null;
+}
+
+function parse_config_defines(string $file): array
+{
+    if (!is_file($file)) {
+        return [];
+    }
+
+    $source = file_get_contents($file);
+    if ($source === false) {
+        return [];
+    }
+
+    $rawTokens = @token_get_all($source);
+    $tokens = [];
+    foreach ($rawTokens as $tok) {
+        if (is_array($tok) && in_array($tok[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+            continue;
+        }
+        $tokens[] = $tok;
+    }
+
+    $constants = [];
+    $count = count($tokens);
+    for ($i = 0; $i < $count; $i++) {
+        $tok = $tokens[$i];
+        if (!is_array($tok) || $tok[0] !== T_STRING || strtolower($tok[1]) !== 'define') {
+            continue;
+        }
+        if ($i > 0 && is_array($tokens[$i - 1]) && in_array($tokens[$i - 1][0], [T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION], true)) {
+            continue;
+        }
+        if (!isset($tokens[$i + 1]) || $tokens[$i + 1] !== '(') {
+            continue;
+        }
+
+        $depth = 0;
+        $end = -1;
+        for ($j = $i + 1; $j < $count; $j++) {
+            if ($tokens[$j] === '(') {
+                $depth++;
+            } elseif ($tokens[$j] === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    $end = $j;
+                    break;
+                }
+            }
+        }
+        if ($end === -1) {
+            continue;
+        }
+
+        $argTokens = array_slice($tokens, $i + 2, $end - ($i + 2));
+        $args = split_tokens_top_level($argTokens, ',');
+        if (count($args) < 2) {
+            $i = $end;
+            continue;
+        }
+
+        $name = eval_static_tokens($args[0], $file, $constants);
+        if (!is_string($name) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
+            $i = $end;
+            continue;
+        }
+
+        if (!array_key_exists($name, $constants)) {
+            $val = eval_static_tokens($args[1], $file, $constants);
+            if ($val !== null) {
+                $constants[$name] = $val === false ? '' : $val;
+            }
+        }
+
+        $i = $end;
+    }
+
+    return $constants;
 }
 
 function load_store_config(): void
@@ -48,19 +373,12 @@ function load_store_config(): void
     }
 
     $allowed = array_flip(config_define_names());
-    $lines = file(CONFIG_FILE, FILE_IGNORE_NEW_LINES);
-    if ($lines === false) {
-        fail('Could not read ' . CONFIG_FILE);
-    }
-
-    foreach ($lines as $line) {
-        if (!preg_match('/define\\s*\\(\\s*[\'"]([A-Z0-9_]+)[\'"]/', $line, $match)) {
+    $defines = parse_config_defines(CONFIG_FILE);
+    foreach ($defines as $name => $value) {
+        if (!isset($allowed[$name]) || defined($name)) {
             continue;
         }
-        if (!isset($allowed[$match[1]]) || defined($match[1])) {
-            continue;
-        }
-        eval($line);
+        define($name, $value);
     }
 }
 
@@ -98,20 +416,55 @@ function connection_settings(): array
         'database' => db_value('DB_DATABASE', 'DB_DATABASE', ''),
         'port' => (int) db_value('DB_PORT', 'DB_PORT', '3306'),
         'prefix' => $prefix,
+        'ssl_key' => db_value('DB_SSL_KEY', 'DB_SSL_KEY', ''),
+        'ssl_cert' => db_value('DB_SSL_CERT', 'DB_SSL_CERT', ''),
+        'ssl_ca' => db_value('DB_SSL_CA', 'DB_SSL_CA', ''),
     ];
+}
+
+function is_forbidden_storage_path(string $path): bool
+{
+    $normalized = rtrim($path, '/');
+    if ($normalized === '' || !str_starts_with($normalized, '/') || str_contains($normalized, '/..') || str_contains($normalized, '../')) {
+        return true;
+    }
+    $forbiddenExact = [
+        '/', '/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64',
+        '/media', '/mnt', '/opt', '/proc', '/root', '/run', '/sbin',
+        '/srv', '/sys', '/tmp', '/usr', '/var', '/var/lib', '/var/log',
+        '/var/run', '/var/www', '/var/www/html',
+    ];
+    if (in_array($normalized, $forbiddenExact, true)) {
+        return true;
+    }
+    $forbiddenPrefixes = [
+        '/bin/', '/boot/', '/dev/', '/etc/', '/lib/', '/lib64/',
+        '/proc/', '/root/', '/run/', '/sbin/', '/sys/', '/usr/',
+        '/var/lib/', '/var/run/',
+    ];
+    foreach ($forbiddenPrefixes as $prefix) {
+        if (str_starts_with($normalized . '/', $prefix)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function storage_path(): string
 {
+    static $warned = false;
     load_store_config();
     $path = HTML_ROOT . 'system/storage/';
     if (defined('DIR_STORAGE') && DIR_STORAGE !== '') {
-        $path = rtrim(DIR_STORAGE, '/') . '/';
-    }
-    // Live stacks keep storage under the /var/www volume. Refuse anything else
-    // so a bad config cannot redirect chown or the database dump.
-    if (!str_starts_with($path, '/var/www/')) {
-        return HTML_ROOT . 'system/storage/';
+        $candidate = rtrim((string) DIR_STORAGE, '/') . '/';
+        if (is_forbidden_storage_path($candidate)) {
+            if (!$warned) {
+                warn('Refusing unsafe DIR_STORAGE path (' . $candidate . '). Falling back to ' . $path);
+                $warned = true;
+            }
+            return $path;
+        }
+        return $candidate;
     }
     return $path;
 }
@@ -120,14 +473,36 @@ function connect(array $settings, bool $selectDatabase): mysqli
 {
     $database = $selectDatabase ? $settings['database'] : '';
     mysqli_report(MYSQLI_REPORT_OFF);
-    $link = @new mysqli(
+    $link = mysqli_init();
+    if (!$link instanceof mysqli) {
+        throw new RuntimeException('Could not initialize mysqli');
+    }
+
+    $flags = 0;
+    $sslKey = (string) ($settings['ssl_key'] ?? '');
+    $sslCert = (string) ($settings['ssl_cert'] ?? '');
+    $sslCa = (string) ($settings['ssl_ca'] ?? '');
+    if ($sslKey !== '' || $sslCert !== '' || $sslCa !== '') {
+        $link->ssl_set(
+            $sslKey !== '' ? $sslKey : null,
+            $sslCert !== '' ? $sslCert : null,
+            $sslCa !== '' ? $sslCa : null,
+            null,
+            null
+        );
+        $flags |= MYSQLI_CLIENT_SSL;
+    }
+
+    $connected = @$link->real_connect(
         $settings['hostname'],
         $settings['username'],
         $settings['password'],
         $database,
-        $settings['port']
+        $settings['port'],
+        null,
+        $flags
     );
-    if ($link->connect_errno) {
+    if (!$connected || $link->connect_errno) {
         throw new RuntimeException($link->connect_error ?: 'Database connection failed');
     }
     $link->set_charset('utf8mb4');
@@ -151,6 +526,15 @@ function export_env(string $path): void
         'DB_PREFIX=' . escapeshellarg($settings['prefix']),
         'DIR_STORAGE=' . escapeshellarg(storage_path()),
     ];
+    if ($settings['ssl_key'] !== '') {
+        $lines[] = 'DB_SSL_KEY=' . escapeshellarg($settings['ssl_key']);
+    }
+    if ($settings['ssl_cert'] !== '') {
+        $lines[] = 'DB_SSL_CERT=' . escapeshellarg($settings['ssl_cert']);
+    }
+    if ($settings['ssl_ca'] !== '') {
+        $lines[] = 'DB_SSL_CA=' . escapeshellarg($settings['ssl_ca']);
+    }
     if (file_put_contents($path, implode(PHP_EOL, $lines) . PHP_EOL) === false) {
         fail('Could not write ' . $path);
     }
@@ -346,8 +730,17 @@ function dump_database(array $settings, string $destination): bool
         '--default-character-set=utf8mb4',
         '--routines',
         '--triggers',
-        $settings['database'],
     ];
+    if (($settings['ssl_key'] ?? '') !== '') {
+        $command[] = '--ssl-key=' . $settings['ssl_key'];
+    }
+    if (($settings['ssl_cert'] ?? '') !== '') {
+        $command[] = '--ssl-cert=' . $settings['ssl_cert'];
+    }
+    if (($settings['ssl_ca'] ?? '') !== '') {
+        $command[] = '--ssl-ca=' . $settings['ssl_ca'];
+    }
+    $command[] = $settings['database'];
 
     $pipes = [];
     $process = proc_open($command, [
@@ -440,74 +833,10 @@ function define_install_paths(): void
     }
 }
 
-function config_define_expressions(string $file): array
-{
-    $lines = file($file, FILE_IGNORE_NEW_LINES);
-    if ($lines === false) {
-        return [];
-    }
-
-    $expressions = [];
-    foreach ($lines as $line) {
-        if (preg_match('/define\\s*\\(\\s*[\'"]([A-Z0-9_]+)[\'"]\\s*,\\s*(.+?)\\s*\\)\\s*;/', $line, $match)) {
-            $expressions[$match[1]] = $match[2];
-        }
-    }
-
-    return $expressions;
-}
-
-function resolve_config_expression(string $expression, array $expressions, array &$resolved, int $depth = 0): ?string
-{
-    if ($depth > 8) {
-        return null;
-    }
-
-    $expression = trim($expression);
-    if (preg_match('/^[\'"]([^\'"]*)[\'"]$/', $expression, $match)) {
-        return $match[1];
-    }
-
-    $parts = preg_split('/\\s*\\.\\s*/', $expression);
-    if ($parts === false || $parts === []) {
-        return null;
-    }
-
-    $value = '';
-    foreach ($parts as $part) {
-        $part = trim($part);
-        if (preg_match('/^[\'"]([^\'"]*)[\'"]$/', $part, $match)) {
-            $value .= $match[1];
-            continue;
-        }
-        if (!preg_match('/^[A-Z0-9_]+$/', $part)) {
-            return null;
-        }
-        if (!array_key_exists($part, $resolved)) {
-            if (!isset($expressions[$part])) {
-                $resolved[$part] = $part === 'DIR_OPENCART' ? HTML_ROOT : null;
-            } else {
-                $resolved[$part] = resolve_config_expression($expressions[$part], $expressions, $resolved, $depth + 1);
-            }
-        }
-        if ($resolved[$part] === null) {
-            return null;
-        }
-        $value .= $resolved[$part];
-    }
-
-    return $value;
-}
-
 function config_define_value(string $file, string $name): ?string
 {
-    $expressions = config_define_expressions($file);
-    if (!isset($expressions[$name])) {
-        return null;
-    }
-
-    $resolved = [];
-    return resolve_config_expression($expressions[$name], $expressions, $resolved);
+    $defines = parse_config_defines($file);
+    return array_key_exists($name, $defines) ? (string) $defines[$name] : null;
 }
 
 function admin_directory(): string
@@ -635,6 +964,33 @@ function config_problem(): string
         return '';
     }
     return CONFIG_FILE . ' is missing ' . implode(' and ', $missing);
+}
+
+function check_version_compatibility(string $current): void
+{
+    $current = trim($current);
+    if ($current === '' || $current === OPENCART_VERSION) {
+        return;
+    }
+    if (getenv('OPENCART_ALLOW_DOWNGRADE') === '1') {
+        return;
+    }
+
+    $currentMajor = explode('.', $current)[0] ?? '';
+    $targetMajor = explode('.', OPENCART_VERSION)[0] ?? '';
+    if ($currentMajor !== '' && $targetMajor !== '' && $currentMajor !== $targetMajor) {
+        fail(
+            'Refusing cross-major OpenCart change from ' . $current . ' to ' . OPENCART_VERSION
+            . '. Keep 3.x stores on 3.0.x images and 4.x stores on 4.x images.'
+        );
+    }
+
+    if (version_compare($current, OPENCART_VERSION, '>')) {
+        fail(
+            'Refusing OpenCart downgrade from ' . $current . ' to ' . OPENCART_VERSION
+            . '. Use image tag ' . $current . ' or newer (or set OPENCART_ALLOW_DOWNGRADE=1 to override).'
+        );
+    }
 }
 
 function retarget_upgrade_admin_paths(array $files, string $adminDir): void
@@ -769,7 +1125,7 @@ function upgrade_if_needed(): void
     } catch (Throwable $exception) {
         fail('Database connection failed: ' . $exception->getMessage());
     }
-    $lockName = 'oc3050_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = LOCK_PREFIX . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
 
     register_shutdown_function(static function () use ($link, $escapedLock): void {
@@ -840,7 +1196,7 @@ function mark_installed(): void
         fail('Database connection failed: ' . $exception->getMessage());
     }
 
-    $lockName = 'oc3050_' . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
+    $lockName = LOCK_PREFIX . substr(md5($settings['database'] . '|' . $settings['prefix']), 0, 32);
     $escapedLock = $link->real_escape_string($lockName);
     register_shutdown_function(static function () use ($link, $escapedLock): void {
         @$link->query("SELECT RELEASE_LOCK('{$escapedLock}')");
@@ -1002,40 +1358,27 @@ function required_column_assignments(mysqli $link, string $table, array $provide
     return ', ' . implode(', ', $assignments);
 }
 
-function ensure_php8_repair_modification(): void
-{
-    $settings = connection_settings();
-    if ($settings['database'] === '') {
-        fail('Database name is missing from config.php');
+function ensure_ocmod_record(
+    mysqli $link,
+    string $table,
+    string $xmlPath,
+    string $expectedCode,
+    string $label,
+    bool $installIfMissing
+): void {
+    if (!is_file($xmlPath)) {
+        fail($label . ' OCMod file is missing: ' . $xmlPath);
     }
-    if (!is_file(PHP8_REPAIR_XML)) {
-        fail('PHP 8 repair OCMod file is missing');
-    }
-    $xml = file_get_contents(PHP8_REPAIR_XML);
+    $xml = file_get_contents($xmlPath);
     if ($xml === false || trim($xml) === '') {
-        fail('PHP 8 repair OCMod file is empty');
+        fail($label . ' OCMod file is empty: ' . $xmlPath);
     }
     $document = simplexml_load_string($xml);
-    if ($document === false || (string) $document->code !== PHP8_REPAIR_CODE) {
-        fail('PHP 8 repair OCMod file is not valid');
+    if ($document === false || (string) $document->code !== $expectedCode) {
+        fail($label . ' OCMod file is not valid: ' . $xmlPath);
     }
 
-    try {
-        $link = connect($settings, true);
-    } catch (Throwable $exception) {
-        fail('Database connection failed: ' . $exception->getMessage());
-    }
-
-    $prefix = $settings['prefix'];
-    $table = '`' . $prefix . 'modification`';
-    $exists = $link->query("SHOW TABLES LIKE '" . $link->real_escape_string($prefix . 'modification') . "'");
-    if (!$exists instanceof mysqli_result || $exists->num_rows < 1) {
-        warn('Modification table is missing. The PHP 8 repair OCMod was not added.');
-        $link->close();
-        return;
-    }
-
-    $code = $link->real_escape_string(PHP8_REPAIR_CODE);
+    $code = $link->real_escape_string($expectedCode);
     $name = $link->real_escape_string((string) $document->name);
     $author = $link->real_escape_string((string) $document->author);
     $version = $link->real_escape_string((string) $document->version);
@@ -1051,20 +1394,22 @@ function ensure_php8_repair_modification(): void
         $imageVersion = (string) $document->version;
         if (version_compare($imageVersion, $installed, '<=')) {
             if ($installed === $imageVersion) {
-                fwrite(STDOUT, 'PHP 8 repair modification is already installed' . PHP_EOL);
+                fwrite(STDOUT, $label . ' modification is already installed' . PHP_EOL);
             } else {
-                fwrite(STDOUT, 'Keeping PHP 8 repair modification ' . $installed . '. The image copy is ' . $imageVersion . '.' . PHP_EOL);
+                fwrite(STDOUT, 'Keeping ' . $label . ' modification ' . $installed . '. The image copy is ' . $imageVersion . '.' . PHP_EOL);
             }
-            $link->close();
             return;
         }
         $id = (int) $row['modification_id'];
         $update = "UPDATE {$table} SET `name` = '{$name}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}' WHERE `modification_id` = {$id}";
         if (!$link->query($update)) {
-            fail('Could not update the PHP 8 repair modification: ' . $link->error);
+            fail('Could not update the ' . $label . ' modification: ' . $link->error);
         }
-        fwrite(STDOUT, 'Updated PHP 8 repair modification to ' . $document->version . PHP_EOL);
-        $link->close();
+        fwrite(STDOUT, 'Updated ' . $label . ' modification to ' . $document->version . PHP_EOL);
+        return;
+    }
+
+    if (!$installIfMissing) {
         return;
     }
 
@@ -1089,9 +1434,65 @@ function ensure_php8_repair_modification(): void
     $required = required_column_assignments($link, $table, $provided, $added);
     $insert = "INSERT INTO {$table} SET `extension_install_id` = '0', `name` = '{$name}', `code` = '{$code}', `author` = '{$author}', `version` = '{$version}', `link` = '{$repairLink}', `xml` = '{$escapedXml}', `status` = '1', `date_added` = '{$added}'{$modified}{$required}";
     if (!$link->query($insert)) {
-        fail('Could not add the PHP 8 repair modification: ' . $link->error);
+        fail('Could not add the ' . $label . ' modification: ' . $link->error);
     }
-    fwrite(STDOUT, 'Added PHP 8 repair modification' . PHP_EOL);
+    fwrite(STDOUT, 'Added ' . $label . ' modification' . PHP_EOL);
+}
+
+function env_enabled(string $name, bool $default): bool
+{
+    $raw = getenv($name);
+    if ($raw === false || trim($raw) === '') {
+        return $default;
+    }
+    $normalized = strtolower(trim($raw));
+    if (in_array($normalized, ['0', 'false', 'no', 'off'], true)) {
+        return false;
+    }
+    if (in_array($normalized, ['1', 'true', 'yes', 'on'], true)) {
+        return true;
+    }
+    return $default;
+}
+
+function ensure_php8_repair_modification(): void
+{
+    $installCore = env_enabled('OPENCART_PHP8_REPAIR', true);
+    $installAam = env_enabled('OPENCART_AAM_PHP8_REPAIR', false);
+
+    $settings = connection_settings();
+    if ($settings['database'] === '') {
+        fail('Database name is missing from config.php');
+    }
+
+    try {
+        $link = connect($settings, true);
+    } catch (Throwable $exception) {
+        fail('Database connection failed: ' . $exception->getMessage());
+    }
+
+    $prefix = $settings['prefix'];
+    $table = '`' . $prefix . 'modification`';
+    $exists = $link->query("SHOW TABLES LIKE '" . $link->real_escape_string($prefix . 'modification') . "'");
+    if (!$exists instanceof mysqli_result || $exists->num_rows < 1) {
+        warn('Modification table is missing. PHP 8 repair OCMods were not added.');
+        $link->close();
+        return;
+    }
+
+    if ($installCore) {
+        ensure_ocmod_record($link, $table, CORE_PHP8_REPAIR_XML, CORE_PHP8_REPAIR_CODE, 'OpenCart PHP 8 repair', true);
+    }
+
+    // Install AAM PHP 8 repair when opted in via OPENCART_AAM_PHP8_REPAIR=1,
+    // or update it in place if an existing store already has AAM-php8-repair installed.
+    if (is_file(AAM_PHP8_REPAIR_XML)) {
+        ensure_ocmod_record($link, $table, AAM_PHP8_REPAIR_XML, AAM_PHP8_REPAIR_CODE, 'AAM PHP 8 repair', $installAam);
+    } elseif ($installAam) {
+        $link->close();
+        fail('AAM PHP 8 repair OCMod file is missing');
+    }
+
     $link->close();
 }
 
@@ -1235,6 +1636,9 @@ switch ($command) {
     case 'version':
         fwrite(STDOUT, installed_version());
         exit(0);
+    case 'check-version':
+        check_version_compatibility($argv[2] ?? '');
+        exit(0);
     case 'upgrade-if-needed':
         upgrade_if_needed();
         exit(0);
@@ -1253,5 +1657,5 @@ switch ($command) {
         ensure_php8_repair_modification();
         exit(0);
     default:
-        fail('Usage: opencart-maint.php configured|config-problem|export|tables|ping|storage-path|admin-directory|version|upgrade-if-needed|mark|apply-store|current|resume-modifications|ensure-php8-repair');
+        fail('Usage: opencart-maint.php configured|config-problem|export|tables|ping|storage-path|admin-directory|rename-admin|version|check-version|upgrade-if-needed|mark|apply-store|current|resume-modifications|ensure-php8-repair');
 }

@@ -28,20 +28,29 @@ RUN set -eux; \
         ca-certificates \
         curl \
         default-mysql-client \
+        libfreetype-dev \
+        libicu-dev \
         libjpeg-dev \
         libonig-dev \
         libpng-dev \
         libwebp-dev \
+        libxml2-dev \
         libzip-dev \
         rsync \
         unzip; \
-    docker-php-ext-configure gd --with-jpeg --with-webp; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
     docker-php-ext-install gd; \
+    docker-php-ext-install bcmath; \
+    docker-php-ext-install exif; \
+    docker-php-ext-install intl; \
     docker-php-ext-install mbstring; \
     docker-php-ext-install mysqli; \
+    docker-php-ext-install opcache; \
     docker-php-ext-install pdo_mysql; \
+    docker-php-ext-install soap; \
     docker-php-ext-install zip; \
-    a2enmod rewrite headers remoteip; \
+    cp "${PHP_INI_DIR}/php.ini-production" "${PHP_INI_DIR}/php.ini"; \
+    a2enmod rewrite headers remoteip setenvif; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html
@@ -103,6 +112,7 @@ RUN set -eux; \
 COPY opencart-apache.conf /etc/apache2/conf-available/opencart.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY opencart-maint.php /usr/local/bin/opencart-maint.php
+COPY opencart-php8-repair.ocmod.xml /usr/local/share/opencart/opencart-php8-repair.ocmod.xml
 COPY aam-php8-repair.ocmod.xml /usr/local/share/opencart/aam-php8-repair.ocmod.xml
 
 RUN a2enconf opencart && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/opencart-maint.php

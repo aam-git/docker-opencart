@@ -34,9 +34,9 @@ Every active branch builds `ghcr.io/aam-git/docker-opencart:<tag>` for `linux/am
 | [`4.0.2.2`](https://github.com/aam-git/docker-opencart/tree/4.0.2.2) | `4.0.2.2` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
 | [`4.0.2.1`](https://github.com/aam-git/docker-opencart/tree/4.0.2.1) | `4.0.2.1` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
 | [`4.0.2.0`](https://github.com/aam-git/docker-opencart/tree/4.0.2.0) | `4.0.2.0` | `php:8.3-apache` | Automated CLI install & 4.x in-place upgrades |
-| [`4.0.1.1`](https://github.com/aam-git/docker-opencart/tree/4.0.1.1) | `4.0.1.1` | `php:8.3-apache` | Automated CLI install (PHP 8.3 error handler & `$errcontext` compatibility) |
-| [`4.0.1.0`](https://github.com/aam-git/docker-opencart/tree/4.0.1.0) | `4.0.1.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap & schema query) |
-| [`4.0.0.0`](https://github.com/aam-git/docker-opencart/tree/4.0.0.0) | `4.0.0.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap & config defines) |
+| [`4.0.1.1`](https://github.com/aam-git/docker-opencart/tree/4.0.1.1) | `4.0.1.1` | `php:8.3-apache` | Automated CLI install (PHP 8.3 error handler & `$errcontext` compatibility, SMTP MIME blank-line fix) |
+| [`4.0.1.0`](https://github.com/aam-git/docker-opencart/tree/4.0.1.0) | `4.0.1.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap, schema query, and SMTP MIME blank-line fix) |
+| [`4.0.0.0`](https://github.com/aam-git/docker-opencart/tree/4.0.0.0) | `4.0.0.0` | `php:8.3-apache` | Automated CLI install (PHP 8.3 compatibility + patched upstream CLI bootstrap, config defines, and SMTP MIME blank-line fix) |
 
 ### OpenCart 3.0.x (PHP 8 Series)
 

@@ -136,7 +136,16 @@ Used for a new command-line install. The first name, last name, and store name a
 | `PHP_MAX_EXECUTION_TIME` | Script execution timeout, in seconds | `300` |
 | `PHP_UPLOAD_MAX_FILESIZE` | Maximum upload size | `64M` |
 | `PHP_POST_MAX_SIZE` | Maximum form post size. Keep this at least as large as the upload limit. | `64M` |
+| `PHP_MAX_INPUT_VARS` | Maximum input variables per request | `5000` |
+| `PHP_DISPLAY_ERRORS` | Display PHP errors in HTTP output (`Off` recommended for production) | `Off` |
+| `PHP_SESSION_GC_MAXLIFETIME` | Session garbage-collection lifetime in seconds (24 hours) | `86400` |
+| `PHP_SESSION_COOKIE_LIFETIME` | Session cookie lifetime in seconds (`0` = browser session) | `0` |
+| `PHP_SESSION_GC_PROBABILITY` | Session GC probability numerator | `1` |
+| `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
+| `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
 | `TZ` | PHP timezone | `UTC` |
+| `OPENCART_PHP8_REPAIR` | Automatically install/update generic OpenCart 3 PHP 8 repair OCMod (`1` or `0`) | `1` |
+| `OPENCART_AAM_PHP8_REPAIR` | Opt in to AAM Services extension PHP 8 repair OCMod (`1` or `0`; existing installs auto-update) | `0` |
 
 OPcache checks file timestamps on every request. A changed PHP file, including one saved over SFTP, is compiled again on the next request. Refreshing or clearing modifications still drops the whole cache.
 

@@ -146,8 +146,8 @@ An existing configured shop reads its database settings directly from `/var/www/
 | `PHP_SESSION_GC_PROBABILITY` | Session GC probability numerator | `1` |
 | `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
 | `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
-| `OPENCART_PHP8_REPAIR` | **3.0.x only**: install/update generic OpenCart 3 PHP 8 repair OCMod (`1` or `0`) | `1` |
-| `OPENCART_AAM_PHP8_REPAIR` | **3.0.x only**: opt in to AAM Services extension PHP 8 repair OCMod (`1` or `0`; existing installs auto-update) | `0` |
+| `OPENCART_PHP8_REPAIR` | **3.0.x only**: install/update generic OpenCart 3 PHP 8 repair OCMod (`0` skips all `oc_modification` changes unless `OPENCART_AAM_PHP8_REPAIR=1`) | `1` |
+| `OPENCART_AAM_PHP8_REPAIR` | **3.0.x only**: AAM Services extension PHP 8 repair OCMod (unset = auto-update only if already installed; `1` = install/update; `0` = never touch) | unset |
 | `TZ` | PHP timezone | `UTC` |
 
 ---

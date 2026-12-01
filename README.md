@@ -144,8 +144,8 @@ Used for a new command-line install. The first name, last name, and store name a
 | `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
 | `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
 | `TZ` | PHP timezone | `UTC` |
-| `OPENCART_PHP8_REPAIR` | Automatically install/update generic OpenCart 3 PHP 8 repair OCMod (`1` or `0`) | `1` |
-| `OPENCART_AAM_PHP8_REPAIR` | Opt in to AAM Services extension PHP 8 repair OCMod (`1` or `0`; existing installs auto-update) | `0` |
+| `OPENCART_PHP8_REPAIR` | Install/update generic OpenCart 3 PHP 8 repair OCMod (`0` skips all `oc_modification` changes unless `OPENCART_AAM_PHP8_REPAIR=1`) | `1` |
+| `OPENCART_AAM_PHP8_REPAIR` | AAM Services extension PHP 8 repair OCMod (unset = auto-update only if already installed; `1` = install/update; `0` = never touch) | unset |
 
 OPcache checks file timestamps on every request. A changed PHP file, including one saved over SFTP, is compiled again on the next request. Refreshing or clearing modifications still drops the whole cache.
 

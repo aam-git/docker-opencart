@@ -304,7 +304,7 @@ run_cli_install() {
     apply_admin_directory
     apply_store_identity
     php "$MAINT" mark
-    if ! php "$MAINT" ensure-php8-repair; then
+    if ! php "$MAINT" ensure-php8-repair fresh; then
         log "ERROR" "Could not add the PHP 8 repair modification."
         exit 1
     fi
@@ -343,7 +343,7 @@ finish_existing_store() {
         apply_store_identity
     fi
     php "$MAINT" resume-modifications
-    if ! php "$MAINT" ensure-php8-repair; then
+    if ! php "$MAINT" ensure-php8-repair existing; then
         log "ERROR" "Could not add the PHP 8 repair modification."
         exit 1
     fi

@@ -1439,11 +1439,11 @@ function ensure_ocmod_record(
     fwrite(STDOUT, 'Added ' . $label . ' modification' . PHP_EOL);
 }
 
-function env_enabled(string $name, bool $default): bool
+function env_tri_state(string $name): ?bool
 {
     $raw = getenv($name);
     if ($raw === false || trim($raw) === '') {
-        return $default;
+        return null;
     }
     $normalized = strtolower(trim($raw));
     if (in_array($normalized, ['0', 'false', 'no', 'off'], true)) {
@@ -1452,13 +1452,27 @@ function env_enabled(string $name, bool $default): bool
     if (in_array($normalized, ['1', 'true', 'yes', 'on'], true)) {
         return true;
     }
-    return $default;
+    return null;
 }
 
 function ensure_php8_repair_modification(): void
 {
-    $installCore = env_enabled('OPENCART_PHP8_REPAIR', true);
-    $installAam = env_enabled('OPENCART_AAM_PHP8_REPAIR', false);
+    $coreFlag = env_tri_state('OPENCART_PHP8_REPAIR');
+    $aamFlag = env_tri_state('OPENCART_AAM_PHP8_REPAIR');
+
+    $installCore = $coreFlag ?? true;
+    // AAM mode:
+    // - explicit 1/true  => install or update AAM-php8-repair
+    // - explicit 0/false => never touch AAM-php8-repair (even if already installed)
+    // - unset            => auto-update if already installed, only when core repair is enabled
+    //                       (so OPENCART_PHP8_REPAIR=0 leaves oc_modification untouched)
+    $touchAam = $aamFlag === true || ($aamFlag === null && $installCore);
+    $installAamIfMissing = $aamFlag === true;
+
+    if (!$installCore && !$touchAam) {
+        fwrite(STDOUT, 'PHP 8 repair OCMod sync disabled by environment' . PHP_EOL);
+        return;
+    }
 
     $settings = connection_settings();
     if ($settings['database'] === '') {
@@ -1484,13 +1498,13 @@ function ensure_php8_repair_modification(): void
         ensure_ocmod_record($link, $table, CORE_PHP8_REPAIR_XML, CORE_PHP8_REPAIR_CODE, 'OpenCart PHP 8 repair', true);
     }
 
-    // Install AAM PHP 8 repair when opted in via OPENCART_AAM_PHP8_REPAIR=1,
-    // or update it in place if an existing store already has AAM-php8-repair installed.
-    if (is_file(AAM_PHP8_REPAIR_XML)) {
-        ensure_ocmod_record($link, $table, AAM_PHP8_REPAIR_XML, AAM_PHP8_REPAIR_CODE, 'AAM PHP 8 repair', $installAam);
-    } elseif ($installAam) {
-        $link->close();
-        fail('AAM PHP 8 repair OCMod file is missing');
+    if ($touchAam) {
+        if (is_file(AAM_PHP8_REPAIR_XML)) {
+            ensure_ocmod_record($link, $table, AAM_PHP8_REPAIR_XML, AAM_PHP8_REPAIR_CODE, 'AAM PHP 8 repair', $installAamIfMissing);
+        } elseif ($installAamIfMissing) {
+            $link->close();
+            fail('AAM PHP 8 repair OCMod file is missing');
+        }
     }
 
     $link->close();

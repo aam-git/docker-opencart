@@ -146,8 +146,8 @@ An existing configured shop reads its database settings directly from `/var/www/
 | `PHP_SESSION_GC_PROBABILITY` | Session GC probability numerator | `1` |
 | `PHP_SESSION_GC_DIVISOR` | Session GC probability denominator | `1000` |
 | `OPENCART_SKIP_CHOWN` | Set to `1` to skip startup ownership checks on large volumes | `0` |
-| `OPENCART_PHP8_REPAIR` | **3.0.x only**: install/update generic OpenCart 3 PHP 8 repair OCMod (`0` skips all `oc_modification` changes unless `OPENCART_AAM_PHP8_REPAIR=1`) | `1` |
-| `OPENCART_AAM_PHP8_REPAIR` | **3.0.x only**: AAM Services extension PHP 8 repair OCMod (unset = auto-update only if already installed; `1` = install/update; `0` = never touch) | unset |
+| `OPENCART_PHP8_REPAIR` | **3.0.x only**: generic OpenCart 3 PHP 8 repair OCMod (new installs: installed by default unless `0`; existing stores: set `1` to install/update, unset/`0` leaves `oc_modification` untouched) | `1` (new) / `0` (existing) |
+| `OPENCART_AAM_PHP8_REPAIR` | **3.0.x only**: AAM Services extension PHP 8 repair OCMod (set `1` to install/update; unset/`0` leaves existing stores untouched) | `0` |
 | `TZ` | PHP timezone | `UTC` |
 
 ---
@@ -167,7 +167,7 @@ On first boot the container automatically:
 - Syncs the new release's core files into `/var/www/html` (and your renamed admin directory, if any), preserving `config.php`, admin `config.php`, `image/`, storage data, and third-party extensions (`extension/` on 4.x, vQmod/extensions on 3.x).
 - Writes a pre-upgrade SQL dump to `<storage>/backup/`.
 - Pauses enabled OCMod modifications, runs the version's database upgrade steps once under a MySQL lock, clears compiled caches, restores modifications, and removes `install/`.
-- On `3.0.x`, installs or updates the generic `opencart-php8-repair` OCMod automatically (and updates `AAM-php8-repair` if opted in via `OPENCART_AAM_PHP8_REPAIR=1` or already present).
+- On `3.0.x`, leaves existing `oc_modification` records untouched by default (set `OPENCART_PHP8_REPAIR=1` or `OPENCART_AAM_PHP8_REPAIR=1` to install/update the split PHP 8 repair OCMods; new CLI installs always include `opencart-php8-repair` by default).
 
 If any upgrade step fails, `config.php` is restored, `install/` is kept for inspection, and the container exits with a detailed error in `docker compose logs opencart`.
 

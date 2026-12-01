@@ -1455,22 +1455,27 @@ function env_tri_state(string $name): ?bool
     return null;
 }
 
-function ensure_php8_repair_modification(): void
+function ensure_php8_repair_modification(bool $isFreshInstall = false): void
 {
     $coreFlag = env_tri_state('OPENCART_PHP8_REPAIR');
     $aamFlag = env_tri_state('OPENCART_AAM_PHP8_REPAIR');
 
-    $installCore = $coreFlag ?? true;
-    // AAM mode:
-    // - explicit 1/true  => install or update AAM-php8-repair
-    // - explicit 0/false => never touch AAM-php8-repair (even if already installed)
-    // - unset            => auto-update if already installed, only when core repair is enabled
-    //                       (so OPENCART_PHP8_REPAIR=0 leaves oc_modification untouched)
-    $touchAam = $aamFlag === true || ($aamFlag === null && $installCore);
-    $installAamIfMissing = $aamFlag === true;
+    if ($isFreshInstall) {
+        // On a new install, generic OpenCart PHP 8 repair is installed by default
+        // unless explicitly set to 0. AAM extension fixes remain opt-in (=1).
+        $installCore = $coreFlag ?? true;
+        $touchAam = $aamFlag === true;
+        $installAamIfMissing = $aamFlag === true;
+    } else {
+        // On an existing store, leave oc_modification completely untouched unless
+        // explicitly opted in via OPENCART_PHP8_REPAIR=1 or OPENCART_AAM_PHP8_REPAIR=1.
+        $installCore = $coreFlag === true || ($coreFlag === null && $aamFlag === true);
+        $touchAam = $aamFlag === true || ($aamFlag === null && $coreFlag === true);
+        $installAamIfMissing = $aamFlag === true;
+    }
 
     if (!$installCore && !$touchAam) {
-        fwrite(STDOUT, 'PHP 8 repair OCMod sync disabled by environment' . PHP_EOL);
+        fwrite(STDOUT, 'Skipping PHP 8 repair OCMod sync (set OPENCART_PHP8_REPAIR=1 to install or update on an existing store)' . PHP_EOL);
         return;
     }
 
@@ -1668,7 +1673,7 @@ switch ($command) {
         resume_modifications();
         exit(0);
     case 'ensure-php8-repair':
-        ensure_php8_repair_modification();
+        ensure_php8_repair_modification(($argv[2] ?? '') === 'fresh');
         exit(0);
     default:
         fail('Usage: opencart-maint.php configured|config-problem|export|tables|ping|storage-path|admin-directory|rename-admin|version|check-version|upgrade-if-needed|mark|apply-store|current|resume-modifications|ensure-php8-repair');
